@@ -241,3 +241,9 @@
 .gold-home,.gold-return{border:1px solid #85898a;background:transparent;color:#f0eee8;padding:10px 12px;font:9px Georgia,serif;letter-spacing:.13em;cursor:pointer;white-space:nowrap}
 .gold-return{border-color:#c5ff36;color:#c5ff36}
 @media(max-width:760px){.gold-return-group{gap:5px}.gold-home,.gold-return{padding:8px 7px;font-size:8px;letter-spacing:.05em}.gold-masthead-right{gap:7px}.gold-chapter{gap:5px}.gold-chapter i{width:30px;height:30px}.gold-chapter span{font-size:7px}}
+
+
+/* Academic Mode typography unified with the main ENDO interface */
+.gold-deck,.gold-deck *{font-family:Inter,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif!important}
+.gold-copy h1{font-weight:800;letter-spacing:-.065em}
+.gold-kicker,.gold-card span,.gold-keymove,.gold-chapter,.gold-pagecount,.gold-nav button,.gold-home,.gold-return{letter-spacing:.12em}
