@@ -149,7 +149,7 @@ export async function mountClinic3D(stage,getPosition){
  patient.rotation.y=Math.PI;
  let patientJourney=null;
  const journeyPoints=[new T.Vector3(-3.45,0,2.95),new T.Vector3(-2.15,0,.65),new T.Vector3(-2.15,0,3.5),new T.Vector3(.85,0,3.5),new T.Vector3(3.65,0,3.5),new T.Vector3(3.65,0,.35),new T.Vector3(3.15,0,-.45),treatmentPosition];
- const beginJourney=()=>{patientJourney={start:performance.now()};focusPatient=false;camera.zoom=(stage.clientWidth<900?Math.min(0.48,(stage.clientWidth/stage.clientHeight)*0.88):2.05);camera.position.set(13,17,19);focusTarget.set(0,0,0);camera.lookAt(focusTarget);camera.updateProjectionMatrix()};
+ const beginJourney=()=>{patientJourney={start:performance.now()};focusPatient=false;camera.zoom=(stage.clientWidth<900?Math.min(0.60,(stage.clientWidth/stage.clientHeight)*0.92):2.05);camera.position.set(13,17,19);focusTarget.set(0,0,0);camera.lookAt(focusTarget);camera.updateProjectionMatrix()};
  stage.addEventListener("patient-to-chair",beginJourney);
  // Temporary complete-body patient. The previous half-body GLB had detached hands.
  // Keep this reliable stand-in until a properly rigged cinematic asset is ready.
@@ -198,7 +198,7 @@ export async function mountClinic3D(stage,getPosition){
  ring.rotation.x=-Math.PI/2;ring.position.set(-3.45,.025,.65);scene.add(ring);
  let disposed=false,raf=0,last=0;
  function suppressIdle(){return patient.position.x>0}
- function size(){if(disposed)return;const w=stage.clientWidth,h=stage.clientHeight;if(!w||!h)return;renderer.setSize(w,h,false);const aspect=w/h;camera.left=-7.4*aspect;camera.right=7.4*aspect;camera.top=7.4;camera.bottom=-7.4;camera.zoom=(w<900?Math.min(0.48,(w/h)*0.88):2.05);camera.updateProjectionMatrix()}
+ function size(){if(disposed)return;const w=stage.clientWidth,h=stage.clientHeight;if(!w||!h)return;renderer.setSize(w,h,false);const aspect=w/h;camera.left=-7.4*aspect;camera.right=7.4*aspect;camera.top=7.4;camera.bottom=-7.4;camera.zoom=(w<900?Math.min(0.60,(w/h)*0.92):2.05);camera.updateProjectionMatrix()}
  const ro=new ResizeObserver(size);ro.observe(stage);size();
  function frame(t){if(disposed)return;if(!stage.isConnected||document.querySelector(".walk-stage")!==stage){dispose();return}
  const delta=Math.min(.06,(t-(last||t))/1000);last=t;
@@ -216,7 +216,7 @@ export async function mountClinic3D(stage,getPosition){
  ring.position.x=patient.position.x;ring.position.z=patient.position.z;
  if(elapsed>=(journeyPoints.length-1)*1100){patientJourney=null;patient.position.copy(treatmentPosition);patient.rotation.y=0;stage.dispatchEvent(new Event("patient-seated"))}
  }else if(!suppressIdle()){patient.position.y=seatedPosition.y+Math.sin(t*.0017)*.012}
- ring.material.opacity=.7;if(focusPatient){camera.position.lerp(new T.Vector3(6,7,9),.09);focusTarget.lerp(new T.Vector3(-3.45,1,.65),.09);camera.lookAt(focusTarget);const u=Math.min(1,(t-focusStart)/1700);camera.zoom=(stage.clientWidth<900?Math.min(0.48,(stage.clientWidth/stage.clientHeight)*0.88):1.9)+(stage.clientWidth<900?0.04:1.0)*u*u*(3-2*u);camera.updateProjectionMatrix()}
+ ring.material.opacity=.7;if(focusPatient){camera.position.lerp(new T.Vector3(6,7,9),.09);focusTarget.lerp(new T.Vector3(-3.45,1,.65),.09);camera.lookAt(focusTarget);const u=Math.min(1,(t-focusStart)/1700);camera.zoom=(stage.clientWidth<900?Math.min(0.48,(stage.clientWidth/stage.clientHeight)*0.88):1.9)+(stage.clientWidth<900?0.08:1.0)*u*u*(3-2*u);camera.updateProjectionMatrix()}
  renderer.render(scene,camera);raf=requestAnimationFrame(frame)}
  function dispose(){if(disposed)return;disposed=true;cancelAnimationFrame(raf);ro.disconnect();scene.traverse(o=>{o.geometry?.dispose();if(o.material){const ms=Array.isArray(o.material)?o.material:[o.material];ms.forEach(m=>m.dispose())}});renderer.dispose();renderer.domElement.remove();if(active?.dispose===dispose)active=null}
  active={dispose};stage.classList.add("three-ready");raf=requestAnimationFrame(frame);
