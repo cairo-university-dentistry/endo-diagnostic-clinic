@@ -1,5 +1,5 @@
 
-const K="endoV02";let s=JSON.parse(localStorage.getItem(K)||'null')||{page:"clinic",asked:[],find:[],tool:null,ret:"clinic",from:false};if(s.page==="landing"){s.page="clinic";s.ret="clinic";localStorage.setItem(K,JSON.stringify(s))}const app=document.querySelector("#app");function save(){localStorage.setItem(K,JSON.stringify(s))}function shell(x,g=false){app.innerHTML=`<div class="app ${g?"gold":""}"><header class="top"><div class="brand" role="button" tabindex="0" onclick="home()" onkeydown="if(event.key==='Enter')home()" title="Go to home">ENDO <i>//</i> DIAGNOSTIC CLINIC</div><div class="header-actions"><button class="acad home-btn" onclick="home()">⌂ Home</button><button class="acad" onclick="${g?`go('${s.from?s.ret:"landing"}')`:"gold(true)"}">${g?(s.from?"🎮 Return to Patient":"← Clinic"):"📖 Academic Mode"}</button></div></header>${x}</div>`}function go(p){s.page=p;if(p!="gold")s.ret=p;save();render()}function landing(){shell(`<main class="cinematic-home">
+const K="endoV02";let s=JSON.parse(localStorage.getItem(K)||'null')||{page:"landing",asked:[],find:[],tool:null,ret:"history",from:false};const app=document.querySelector("#app");function save(){localStorage.setItem(K,JSON.stringify(s))}function shell(x,g=false){app.innerHTML=`<div class="app ${g?"gold":""}"><header class="top"><div class="brand" role="button" tabindex="0" onclick="home()" onkeydown="if(event.key==='Enter')home()" title="Go to home">ENDO <i>//</i> DIAGNOSTIC CLINIC</div><div class="header-actions"><button class="acad home-btn" onclick="home()">⌂ Home</button><button class="acad" onclick="${g?`go('${s.from?s.ret:"landing"}')`:"gold(true)"}">${g?(s.from?"🎮 Return to Patient":"← Clinic"):"📖 Academic Mode"}</button></div></header>${x}</div>`}function go(p){s.page=p;if(p!="gold")s.ret=p;save();render()}function landing(){shell(`<main class="cinematic-home">
  <div class="cinema-grain"></div>
  <div class="cinema-ambient"></div>
  <div class="cinema-layout">
@@ -96,11 +96,11 @@ function patientSelector(){
   const sub=finished?"Completed · Replay or continue":available?"Start this clinical case":"Complete previous stages · Case not yet released";
   return '<button class="stage-card '+(available?'stage-open':'stage-locked')+'" '+(available?'onclick="startPatient('+n+')"':'disabled aria-disabled="true"')+'><span class="stage-number">STAGE '+String(n).padStart(2,"0")+'</span><strong>Patient '+String(n).padStart(2,"0")+'</strong><span class="stage-status">'+status+'</span><small>'+sub+'</small></button>';
  }).join("");
- shell(`<main class="screen stage-selection"><div class="eye">ENDO · CLINICAL JOURNEY</div><h1>Choose Your Stage.</h1><p class="lead">Finish a patient's diagnosis to complete that stage. Future stages unlock in order when their cases are released.</p><div class="stage-grid">${cards}</div><div class="exam-session-actions"><button class="btn" onclick="restartPatient()">↻ Restart Current Patient</button><button class="btn" onclick="go('clinic')">← Home</button></div></main>`);
+ shell(`<main class="screen stage-selection"><div class="eye">ENDO · CLINICAL JOURNEY</div><h1>Choose Your Stage.</h1><p class="lead">Finish a patient's diagnosis to complete that stage. Future stages unlock in order when their cases are released.</p><div class="stage-grid">${cards}</div><div class="exam-session-actions"><button class="btn" onclick="restartPatient()">↻ Restart Current Patient</button><button class="btn" onclick="go('landing')">← Home</button></div></main>`);
 }
-function render(){({landing,clinic,history,preexam,exam,patients:patientSelector,gold:goldPage}[s.page]||clinic)()}render();
+function render(){({landing,clinic,history,preexam,exam,patients:patientSelector,gold:goldPage}[s.page]||landing)()}render();
 
-function home(){s.page="clinic";s.ret="clinic";s.from=false;save();render()}
+function home(){s.page="landing";s.from=false;save();render()}
 
 /* v1.0 Hybrid Camera: preserve isometric exploration; switch to focused 3D examination after history. */
 let examSelected=-1;
