@@ -1,9 +1,9 @@
-/* v0.5 WebGL clinic: real Three.js geometry, with CSS fallback. */
+/* v0.6 WebGL clinic: 3D-only presentation; no legacy CSS room fallback. */
 let active=null;
 const THREE_URL="https://cdn.jsdelivr.net/npm/three@0.160.1/build/three.module.js";
 export async function mountClinic3D(stage,getPosition){
- if(!stage||!window.WebGLRenderingContext)return;
- let T;try{T=await import(THREE_URL)}catch(e){console.warn("3D unavailable, using 2D clinic",e);return}
+ if(!stage)return;if(!window.WebGLRenderingContext){const msg=stage.querySelector(".walk-status");if(msg)msg.textContent="3D clinic requires WebGL in this browser.";return}
+ let T;try{T=await import(THREE_URL)}catch(e){console.warn("3D clinic unavailable",e);const msg=stage.querySelector(".walk-status");if(msg)msg.textContent="Unable to load the 3D clinic. Please refresh.";return}
  if(!stage.isConnected||document.querySelector(".walk-stage")!==stage)return;
  if(active)active.dispose();
  const scene=new T.Scene();scene.background=new T.Color(0x11191c);
@@ -149,7 +149,7 @@ export async function mountClinic3D(stage,getPosition){
  patient.rotation.y=Math.PI;
  let patientJourney=null;
  const journeyPoints=[new T.Vector3(-3.45,0,2.95),new T.Vector3(-2.15,0,.65),new T.Vector3(-2.15,0,3.5),new T.Vector3(.85,0,3.5),new T.Vector3(3.65,0,3.5),new T.Vector3(3.65,0,.35),new T.Vector3(3.15,0,-.45),treatmentPosition];
- const beginJourney=()=>{patientJourney={start:performance.now()};focusPatient=false;camera.zoom=1;camera.position.set(13,17,19);focusTarget.set(0,0,0);camera.lookAt(focusTarget);camera.updateProjectionMatrix()};
+ const beginJourney=()=>{patientJourney={start:performance.now()};focusPatient=false;camera.zoom=1.28;camera.position.set(13,17,19);focusTarget.set(0,0,0);camera.lookAt(focusTarget);camera.updateProjectionMatrix()};
  stage.addEventListener("patient-to-chair",beginJourney);
  // Temporary complete-body patient. The previous half-body GLB had detached hands.
  // Keep this reliable stand-in until a properly rigged cinematic asset is ready.
@@ -198,7 +198,7 @@ export async function mountClinic3D(stage,getPosition){
  ring.rotation.x=-Math.PI/2;ring.position.set(-3.45,.025,.65);scene.add(ring);
  let disposed=false,raf=0,last=0;
  function suppressIdle(){return patient.position.x>0}
- function size(){if(disposed)return;const w=stage.clientWidth,h=stage.clientHeight;if(!w||!h)return;renderer.setSize(w,h,false);const aspect=w/h;camera.left=-7.4*aspect;camera.right=7.4*aspect;camera.top=7.4;camera.bottom=-7.4;camera.updateProjectionMatrix()}
+ function size(){if(disposed)return;const w=stage.clientWidth,h=stage.clientHeight;if(!w||!h)return;renderer.setSize(w,h,false);const aspect=w/h;camera.left=-7.4*aspect;camera.right=7.4*aspect;camera.top=7.4;camera.bottom=-7.4;camera.zoom=1.28;camera.updateProjectionMatrix()}
  const ro=new ResizeObserver(size);ro.observe(stage);size();
  function frame(t){if(disposed)return;if(!stage.isConnected||document.querySelector(".walk-stage")!==stage){dispose();return}
  const delta=Math.min(.06,(t-(last||t))/1000);last=t;
