@@ -43,3 +43,11 @@
 .walk-stage:not(.three-ready)::after{content:"LOADING 3D CLINIC…";position:absolute;inset:0;display:grid;place-items:center;background:radial-gradient(ellipse at 55% 35%,#394a4b,#111719 72%);color:#d9c69e;font-size:12px;letter-spacing:.2em;z-index:0;pointer-events:none}
 .walk-stage.three-ready::after{display:none}
 @media(max-width:700px){.screen:has(.walk-stage){padding:10px 10px 14px}.walk-stage{height:calc(100svh - 190px);min-height:420px;max-height:720px;margin-top:10px}}
+
+/* v0.7 — portrait mobile: fit the complete clinic and compact the intro. */
+@media(max-width:900px){
+ .screen:has(.walk-stage)>h1{font-size:clamp(2rem,8vw,3rem)!important;line-height:1.02;margin:.35em 0 .45em}
+ .screen:has(.walk-stage)>.lead{font-size:clamp(1rem,4.2vw,1.2rem);line-height:1.45;margin:8px 0 12px}
+ .screen:has(.walk-stage)>.eye{font-size:.7rem;letter-spacing:.16em}
+ .walk-stage{height:58svh;min-height:390px;max-height:620px}
+}
