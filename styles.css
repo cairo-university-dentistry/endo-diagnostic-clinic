@@ -157,3 +157,80 @@
 .feedback-next-patient small{font-size:11px;opacity:.8}
 .feedback-next-patient:disabled{opacity:.52;cursor:not-allowed}
 @media(max-width:700px){.feedback-next-actions{grid-template-columns:1fr;gap:10px}.feedback-next-actions>.btn{min-height:55px}}
+
+
+/* ENDO GOLD / ATLAS — academic mode visual system */
+.gold .screen{padding:0;max-width:none;min-height:calc(100svh - 68px)}
+.gold .top{display:none}
+.gold-deck{--gold-ink:#080b0f;--gold-line:#343840;position:relative;min-height:calc(100svh - 68px);padding:18px clamp(16px,4vw,56px) 110px;overflow:hidden;background:#080b0f;color:#f4f2ee;animation:gold-enter .55s cubic-bezier(.2,.7,.2,1) both}
+.gold-deck:before{content:"";position:absolute;inset:0;pointer-events:none;opacity:.42;background:radial-gradient(circle at 15% 70%,#6240ff2c,transparent 36%),radial-gradient(circle at 85% 30%,#52e7dc12,transparent 32%)}
+.gold-tone-violet{--gold-panel:#6545f5;--gold-accent:#c5ff36}
+.gold-tone-cyan{--gold-panel:#61e8df;--gold-accent:#c5ff36;color:#071014}
+.gold-tone-dark{--gold-panel:#0a1013;--gold-accent:#c5ff36}
+.gold-masthead{position:relative;z-index:2;display:flex;justify-content:space-between;align-items:center;min-height:62px;padding:10px 15px;border:1px solid #41434a;background:#090b10;box-shadow:0 10px 35px #0005}
+.gold-brand{display:flex;align-items:center;gap:12px;font-size:10px;letter-spacing:.18em;line-height:1.3}
+.gold-brand>b{width:39px;height:39px;border:1px solid #e9e7df;border-radius:50%;display:grid;place-items:center;font:italic 23px Georgia}
+.gold-brand small{color:#9fa2a8;font-size:9px}
+.gold-chapter{display:flex;align-items:center;gap:12px;text-transform:uppercase;letter-spacing:.18em;font:9px Georgia;color:#d9d4c6}
+.gold-chapter i{width:38px;height:38px;border:1px solid #c9c9c4;border-radius:50%;display:grid;place-items:center;font-style:normal;font-size:13px}
+.gold-slide{position:relative;z-index:1;min-height:calc(100svh - 245px);margin:14px 0 18px;padding:clamp(22px,5vw,70px);display:grid;grid-template-columns:minmax(0,1.1fr) minmax(200px,.9fr);gap:24px;align-items:center;overflow:hidden;background:var(--gold-panel);color:inherit;animation:gold-slide-in .65s cubic-bezier(.2,.7,.2,1) both}
+.gold-tone-violet .gold-slide{background:#6545f5}
+.gold-tone-cyan .gold-slide{background:#61e8df}
+.gold-tone-dark .gold-slide{background:linear-gradient(145deg,#10191d,#090c10 72%)}
+.gold-copy{max-width:760px}
+.gold-kicker{font:10px Georgia,serif;letter-spacing:.26em;text-transform:uppercase;color:var(--gold-accent);margin-bottom:22px}
+.gold-tone-cyan .gold-kicker{color:#163d3c}
+.gold-copy h1{font-size:clamp(2.8rem,7.2vw,6.9rem);line-height:.86;letter-spacing:-.075em;margin:0 0 20px;max-width:800px}
+.gold-copy h1 em{font-style:normal;color:var(--gold-accent)}
+.gold-tone-cyan .gold-copy h1 em{color:#163d3c}
+.gold-intro{font-size:clamp(1rem,1.5vw,1.2rem);line-height:1.6;max-width:650px;color:inherit;opacity:.78;margin:0 0 28px}
+.gold-card-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.gold-card{padding:16px 17px;min-height:94px;border:1px solid #ffffff38;background:#090b1018;animation:gold-card-in .5s both;animation-delay:calc(var(--card-i)*80ms)}
+.gold-tone-dark .gold-card{background:#12191dcc;border-color:#343a3e}
+.gold-card span{font:9px Georgia,serif;letter-spacing:.18em;color:var(--gold-accent)}
+.gold-tone-cyan .gold-card span{color:#173f3d}
+.gold-card p{font-size:14px;line-height:1.45;margin:9px 0 0;opacity:.9}
+.gold-keymove{display:flex;gap:15px;align-items:flex-start;border-top:1px solid #ffffff55;margin-top:24px;padding-top:15px;font:10px Georgia,serif;line-height:1.5;letter-spacing:.06em}
+.gold-keymove b{color:var(--gold-accent);white-space:nowrap;letter-spacing:.18em;font-size:9px}
+.gold-tone-cyan .gold-keymove{border-color:#173f3d66}
+.gold-tone-cyan .gold-keymove b{color:#173f3d}
+.gold-art{position:relative;min-height:350px;display:grid;place-items:center}
+.gold-art:before{content:"";position:absolute;width:min(31vw,360px);aspect-ratio:1;border-radius:50%;background:radial-gradient(circle,#ffffff30,transparent 68%);filter:blur(8px)}
+.gold-orbit{position:absolute;border:1px solid #ffffff70;border-radius:50%;width:min(30vw,330px);aspect-ratio:1;animation:gold-orbit 22s linear infinite}
+.gold-orbit-a{transform:rotateX(64deg) rotateZ(22deg)}
+.gold-orbit-b{width:min(22vw,245px);border-style:dashed;animation-direction:reverse}
+.gold-art-mark{position:relative;font:clamp(5rem,14vw,11rem) Georgia,serif;color:#ffffffd9;text-shadow:0 15px 45px #0003}
+.gold-tone-cyan .gold-art-mark{color:#123e3c}
+.gold-art-caption{position:absolute;bottom:10%;right:5%;font:9px Georgia,serif;letter-spacing:.24em;line-height:1.7;opacity:.65}
+.gold-footer{position:fixed;z-index:20;bottom:0;left:0;right:0;display:grid;grid-template-columns:130px 1fr auto;align-items:center;gap:16px;padding:10px clamp(16px,4vw,56px) max(12px,env(safe-area-inset-bottom));background:#080b0ff0;border-top:1px solid #30343a;backdrop-filter:blur(16px)}
+.gold-pagecount{display:flex;align-items:center;gap:8px;font:10px Georgia,serif;color:#8c9698;letter-spacing:.12em}
+.gold-pagecount>b{font-size:18px;color:#74e9df}
+.gold-pagecount small{font-size:8px;letter-spacing:.13em}
+.gold-progress{height:2px;background:#33383b}
+.gold-progress i{display:block;height:100%;background:#c5ff36;transition:width .6s ease}
+.gold-nav{display:flex;align-items:center;gap:12px}
+.gold-nav button{border:0;cursor:pointer;font:10px Georgia,serif;letter-spacing:.14em;padding:14px 22px}
+.gold-next{background:#c5ff36;color:#080b0c;min-width:110px}
+.gold-prev{background:transparent;color:#e6e3db;border:1px solid #41464b!important}
+.gold-start{font:9px Georgia,serif;color:#9da3a6;letter-spacing:.16em}
+@keyframes gold-enter{from{opacity:0}to{opacity:1}}
+@keyframes gold-slide-in{from{opacity:0;transform:translateY(18px) scale(.99);filter:blur(5px)}to{opacity:1;transform:none;filter:none}}
+@keyframes gold-card-in{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+@keyframes gold-orbit{to{transform:rotateX(64deg) rotateZ(382deg)}}
+@media(max-width:760px){
+ .gold-deck{padding:10px 10px 100px;min-height:calc(100svh - 62px)}
+ .gold-masthead{min-height:54px;padding:7px 10px}
+ .gold-brand>b{width:32px;height:32px;font-size:19px}
+ .gold-slide{min-height:calc(100svh - 205px);margin:9px 0 12px;padding:24px 18px 30px;grid-template-columns:1fr;gap:12px;align-content:start}
+ .gold-copy h1{font-size:clamp(2.7rem,11vw,4.6rem)}
+ .gold-intro{font-size:14px;margin-bottom:18px}
+ .gold-card-grid{grid-template-columns:1fr 1fr;gap:7px}
+ .gold-card{padding:12px 10px;min-height:86px}
+ .gold-card p{font-size:12px}
+ .gold-art{display:none}
+ .gold-footer{grid-template-columns:75px 1fr auto;gap:8px;padding:8px 10px max(10px,env(safe-area-inset-bottom))}
+ .gold-nav{gap:6px}
+ .gold-nav button{padding:13px 12px;font-size:9px}
+ .gold-next{min-width:88px}
+ .gold-keymove{font-size:9px;margin-top:15px}
+}
