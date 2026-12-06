@@ -243,7 +243,25 @@
 @media(max-width:760px){.gold-return-group{gap:5px}.gold-home,.gold-return{padding:8px 7px;font-size:8px;letter-spacing:.05em}.gold-masthead-right{gap:7px}.gold-chapter{gap:5px}.gold-chapter i{width:30px;height:30px}.gold-chapter span{font-size:7px}}
 
 
-/* Academic Mode typography unified with the main ENDO interface */
-.gold-deck,.gold-deck *{font-family:Inter,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif!important}
-.gold-copy h1{font-weight:800;letter-spacing:-.065em}
-.gold-kicker,.gold-card span,.gold-keymove,.gold-chapter,.gold-pagecount,.gold-nav button,.gold-home,.gold-return{letter-spacing:.12em}
+/* Academic Mode typography v2 — mirrors the home page system:
+   same family stack as body (Inter, system-ui, sans-serif), Georgia only for accents (like ".cinema-title em"),
+   bold tracked uppercase labels (like ".cinema-kicker"). */
+.gold-deck{font-family:Inter,system-ui,sans-serif}
+.gold-chapter,.gold-kicker,.gold-card span,.gold-keymove,.gold-pagecount,.gold-nav button,.gold-start,.gold-home,.gold-return,.gold-art-caption{font-family:Inter,system-ui,sans-serif;font-weight:700;letter-spacing:.16em}
+.gold-kicker{font-size:10px;letter-spacing:.19em}
+.gold-chapter,.gold-card span,.gold-start,.gold-art-caption{font-size:10px}
+.gold-nav button{font-size:11px}
+.gold-home,.gold-return{font-size:10px;letter-spacing:.13em}
+.gold-keymove{font-size:11px;font-weight:600;letter-spacing:.04em}
+.gold-keymove b{font-size:10px;font-weight:700}
+.gold-pagecount{font-size:11px}
+.gold-copy h1{font-weight:760;letter-spacing:-.075em}
+.gold-copy h1 em{font-family:Georgia,serif;font-style:italic;font-weight:400;letter-spacing:-.07em}
+.gold-brand{font-weight:700}
+@media(max-width:760px){
+ .gold-chapter span{font-size:8px;letter-spacing:.1em}
+ .gold-home,.gold-return{font-size:9px;letter-spacing:.06em}
+ .gold-nav button{font-size:10px;letter-spacing:.1em}
+ .gold-keymove{font-size:10px}
+ .gold-card span{font-size:9px;letter-spacing:.12em}
+}

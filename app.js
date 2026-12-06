@@ -78,7 +78,9 @@ function submitDiagnosis(){
  const submit=document.querySelector("#diagnosis-submit");if(submit)submit.disabled=true;
  document.querySelectorAll('input[name="pulp-dx"],input[name="apical-dx"]').forEach(el=>el.disabled=true);
 }
-function gold(from=true){s.from=!!from;s.ret=s.page==="gold"?(s.ret||"landing"):s.page;s.goldSlide=Number.isInteger(s.goldSlide)?s.goldSlide:0;s.page="gold";save();goldPage()}
+const PATIENT_PAGES=["clinic","history","preexam","exam"];
+/* Return to Patient always targets the last real patient page, never the home page. */
+function gold(from=true){if(PATIENT_PAGES.includes(s.page))s.lastPatient=s.page;s.ret=PATIENT_PAGES.includes(s.lastPatient)?s.lastPatient:"landing";s.from=s.ret!=="landing";s.goldSlide=Number.isInteger(s.goldSlide)?s.goldSlide:0;s.page="gold";save();goldPage()}
 const goldSlides=[
  {no:"01",section:"CORE PROTOCOL",kicker:"ENDO GOLD / ATLAS",title:"Present illness.<br><em>Read the pain.</em>",body:"A disciplined clinical interview turns the patient's story into useful diagnostic evidence.",tone:"violet",label:"THE CLINICAL INTERVIEW",cards:[["01 / LISTEN","Record the chief complaint in the patient's own words."],["02 / EXPLORE","Character, location, duration, triggers and relief." ]],key:"Start with the patient's story — not your assumption."},
  {no:"02",section:"PAIN CHARACTER",kicker:"PATIENT HISTORY",title:"What does<br><em>the pain feel like?</em>",body:"Explore the quality and pattern of the pain before forming a diagnosis.",tone:"dark",label:"CHARACTER",cards:[["SHARP OR DULL","Ask the patient to describe the sensation."],["INTERMITTENT OR CONTINUOUS","Clarify whether pain comes and goes or remains."],["MOMENTARY OR SPONTANEOUS","Establish whether it follows a stimulus or starts on its own."]],key:"Use the patient's description; do not translate it into a diagnosis too early."},
@@ -114,7 +116,7 @@ function patientSelector(){
  }).join("");
  shell(`<main class="screen stage-selection"><div class="eye">ENDO · CLINICAL JOURNEY</div><h1>Choose Your Stage.</h1><p class="lead">Finish a patient's diagnosis to complete that stage. Future stages unlock in order when their cases are released.</p><div class="stage-grid">${cards}</div><div class="exam-session-actions"><button class="btn" onclick="restartPatient()">↻ Restart Current Patient</button><button class="btn" onclick="go('landing')">← Home</button></div></main>`);
 }
-function render(){({landing,clinic,history,preexam,exam,patients:patientSelector,gold:goldPage}[s.page]||landing)()}render();
+function render(){if(PATIENT_PAGES.includes(s.page)&&s.lastPatient!==s.page){s.lastPatient=s.page;save()}({landing,clinic,history,preexam,exam,patients:patientSelector,gold:goldPage}[s.page]||landing)()}render();
 
 function home(){s.page="landing";s.from=false;save();render()}
 
