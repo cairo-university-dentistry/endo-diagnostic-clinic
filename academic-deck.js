@@ -305,9 +305,11 @@ window.goldPage=function(){
  s.goldSlide=start;save();
  const ret=s.from?`<button class="ad-btn ad-return" onclick="go('${s.ret}')">↩ RETURN TO PATIENT</button>`:"";
  const scenes=SCENES.map((sc,i)=>`<section class="ad-scene ${sc.tone} ${sc.fx}" id="ad-${sc.id}" data-i="${i}" data-video="${sc.video}" aria-label="${sc.name}">${sc.html()}</section>`).join("");
- shell(`<main class="ad-deck" id="ad-deck">
+ const jump=jumpBar();
+ shell(`<main class="ad-deck${jump?" has-jump":""}" id="ad-deck">
   <header class="ad-mast"><button class="ad-brand" onclick="adGo(0)" title="First scene"><b>E</b><span>ENDO<small>GOLD / ATLAS</small></span></button>
    <div class="ad-mast-right"><button class="ad-btn ad-home" onclick="home()">⌂ HOME</button>${ret}<div class="ad-count-ring" id="ad-ring">${pad(start+1)}</div></div></header>
+  ${jump}
   ${scenes}
   <footer class="ad-bar"><div class="ad-pos"><b id="ad-num">${pad(start+1)}</b><div>/ ${pad(total)}<span id="ad-name">${SCENES[start].name}</span></div></div>
    <div class="ad-progress"><i id="ad-prog"></i></div>
@@ -370,12 +372,29 @@ function contextScene(){
  }
  return null;
 }
+/* Stage link: each patient (stage) has a teaching topic. Opening Academic Mode from inside a case lands on
+   that topic; a second button jumps to the scene for the student's current step. Approved mapping 2026-12-07. */
+const STAGE_TOPIC={1:"thermal-response",2:"thermal-response",3:"percussion-palpation",4:"visual",5:"present-illness",6:"thermal-tests",7:"vitality",8:"special-tests",9:"present-illness",10:"thermal-tests"};
+const sceneIndex=id=>SCENES.findIndex(sc=>sc.id===id);
 const baseGold=window.gold;
 window.gold=function(from){
- const i=SCENES.findIndex(sc=>sc.id===contextScene());
- if(i>=0)s.goldSlide=i;
+ if(s.page==="gold")return baseGold(from); /* already open: keep the current links */
+ const step=sceneIndex(contextScene());
+ const caseId=(typeof activeCase==="function"&&activeCase())?activeCase().id:null;
+ const stage=step>=0&&caseId?sceneIndex(STAGE_TOPIC[caseId]):-1;
+ /* remembered for the jump buttons; cleared when Academic Mode is opened from outside a case */
+ s.goldStage=stage>=0?{i:stage,caseId}:null;
+ s.goldStep=step>=0?step:null;
+ if(stage>=0)s.goldSlide=stage;else if(step>=0)s.goldSlide=step;
  return baseGold(from);
 };
+function jumpBar(){
+ if(!s.from||!s.goldStage)return "";
+ const st=s.goldStage,stepI=s.goldStep;
+ const stageBtn=`<button class="ad-jump-btn ad-jump-stage" onclick="adGo(${st.i})" title="${SCENES[st.i].name}">★ PATIENT ${pad(st.caseId)} TOPIC<small>${SCENES[st.i].name}</small></button>`;
+ const stepBtn=stepI!=null&&stepI!==st.i?`<button class="ad-jump-btn" onclick="adGo(${stepI})" title="${SCENES[stepI].name}">◎ YOUR CURRENT STEP<small>${SCENES[stepI].name}</small></button>`:"";
+ return `<nav class="ad-jump" aria-label="Jump to">${stageBtn}${stepBtn}</nav>`;
+}
 
 document.addEventListener("keydown",e=>{
  if(s.page!=="gold"||!document.getElementById("ad-deck"))return;
