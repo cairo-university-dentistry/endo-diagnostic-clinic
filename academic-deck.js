@@ -360,11 +360,13 @@ window.adStep=function(d){
    From the home page (or anywhere else) it resumes at the last scene, as before. */
 const EXAM_TOOL_SCENE={"Visual":"visual","Percussion":"percussion-palpation","Palpation":"percussion-palpation","Cold Test":"thermal-response","EPT":"ept"};
 function contextScene(){
+ /* the Diagnosis Challenge is drawn over the exam page by interpret(), so detect it on screen */
+ if(s.page==="exam"&&document.querySelector(".diagnosis-challenge"))return "thermal-response";
  switch(s.page){
   case "clinic":return "personal";
   case "history":return "present-illness";
+  case "preexam":return "vital-signs"; /* "Before the Examination": start of the clinical examination */
   case "exam":return EXAM_TOOL_SCENE[s.tool]||"visual";
-  case "preexam":return "thermal-response"; /* diagnosis page */
  }
  return null;
 }

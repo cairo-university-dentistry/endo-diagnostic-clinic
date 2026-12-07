@@ -48,6 +48,12 @@ function ready(){if(s.asked.length<3&&!s.warn){s.warn=1;save();toast("You may st
  if(evidence)evidence.textContent=findings.length?findings.join("\n\n"):"No tests recorded for FDI "+caseTooth()+" yet. Return to Examination and test this tooth.";
  const submit=document.querySelector("#diagnosis-submit");if(submit&&!ready){submit.disabled=true;const note=document.querySelector("#diagnosis-feedback");if(note)note.textContent="To unlock the challenge, perform "+activeCase().diagnosis.requiredTests.join(" and ")+" on FDI "+caseTooth()+"."}
 }
+function nextStageButton(){
+ const n=activeCase().id+1,label="Next: Patient "+String(n).padStart(2,"0")+" →";
+ if(n>10)return '<button class="btn feedback-next-patient" disabled aria-disabled="true">✓ All stages complete</button>';
+ if(!releasedCaseIds.includes(n))return '<button class="btn feedback-next-patient" disabled aria-disabled="true">'+label+' <small>Coming soon</small></button>';
+ return '<button class="btn feedback-next-patient" onclick="startPatient('+n+')">'+label+'</button>';
+}
 function submitDiagnosis(){
  const pulp=document.querySelector('input[name="pulp-dx"]:checked')?.value;
  const apical=document.querySelector('input[name="apical-dx"]:checked')?.value;
@@ -74,7 +80,7 @@ function submitDiagnosis(){
  const recommendation=missingTests.length?'Consider completing '+missingTests.join(", ")+' on FDI '+caseTooth()+' to broaden the evidence.':'All five available examination tools were used on FDI '+caseTooth()+'.';
  const result={caseId:activeCase().id,target:activeCase().target,score,pulp,apical,completedTests,missingTests,historyCount,completedAt:new Date().toISOString()};
  localStorage.setItem(feedbackKey(activeCase().id),JSON.stringify(result));
- if(feedback)feedback.innerHTML='<section class="diagnosis-result clinical-feedback"><div class="eye">CASE '+String(activeCase().id).padStart(3,"0")+' · CLINICAL FEEDBACK</div><h2>'+score+' / 100</h2><p class="feedback-verdict">'+(pCorrect&&aCorrect?"Both diagnostic assessments align with the case evidence.":"Review the diagnostic reasoning below.")+'</p><div class="feedback-rows">'+details+'</div><h3>Examination checklist · FDI '+caseTooth()+'</h3><div class="feedback-tests">'+checklist+'</div><p class="feedback-next">'+safe(recommendation)+'</p><p class="exam-disclaimer">Educational simulation only. The apical status remains unconfirmed without additional assessment; the score reflects this game’s rubric, not clinical competency certification.</p><div class="exam-session-actions feedback-next-actions"><button class="btn primary" onclick="restartPatient()">↻ Replay Patient 01 from Start</button><button class="btn" onclick="go(\'patients\')">Choose Patient</button><button class="btn feedback-next-patient" disabled aria-disabled="true" title="Patient 02 is not released yet">Next: Patient 02 → <small>Coming soon</small></button></div></section>';
+ if(feedback)feedback.innerHTML='<section class="diagnosis-result clinical-feedback"><div class="eye">CASE '+String(activeCase().id).padStart(3,"0")+' · CLINICAL FEEDBACK</div><h2>'+score+' / 100</h2><p class="feedback-verdict">'+(pCorrect&&aCorrect?"Both diagnostic assessments align with the case evidence.":"Review the diagnostic reasoning below.")+'</p><div class="feedback-rows">'+details+'</div><h3>Examination checklist · FDI '+caseTooth()+'</h3><div class="feedback-tests">'+checklist+'</div><p class="feedback-next">'+safe(recommendation)+'</p><p class="exam-disclaimer">Educational simulation only. The apical status remains unconfirmed without additional assessment; the score reflects this game’s rubric, not clinical competency certification.</p><div class="exam-session-actions feedback-next-actions"><button class="btn primary" onclick="restartPatient()">↻ Replay Patient '+String(activeCase().id).padStart(2,"0")+' from Start</button><button class="btn" onclick="go(\'patients\')">Choose Patient</button>'+nextStageButton()+'</div></section>';
  const submit=document.querySelector("#diagnosis-submit");if(submit)submit.disabled=true;
  document.querySelectorAll('input[name="pulp-dx"],input[name="apical-dx"]').forEach(el=>el.disabled=true);
 }
@@ -105,13 +111,16 @@ function restartPatient(){
  s={page:"clinic",patientId:activeCase().id,asked:[],find:[],tool:null,ret:"clinic",from:false,walkX:37,walkY:82};
  q=activeCase().history;save();render();window.scrollTo(0,0);
 }
-function startPatient(id){if(!releasedCaseIds.includes(id))return;q=getCase(id).history;s={page:"clinic",patientId:id,asked:[],find:[],tool:null,ret:"clinic",from:false,walkX:37,walkY:82};save();render();window.scrollTo(0,0)}
+/* Stage progression: Stage 1 is always open; Stage N opens once Stage N-1's diagnosis has been submitted. */
+function stageDone(n){return localStorage.getItem(completionKey(n))==="yes"}
+function stageUnlocked(n){return releasedCaseIds.includes(n)&&(n===1||stageDone(n-1))}
+function startPatient(id){if(!stageUnlocked(id))return;q=getCase(id).history;s={page:"clinic",patientId:id,asked:[],find:[],tool:null,ret:"clinic",from:false,walkX:37,walkY:82};save();render();window.scrollTo(0,0)}
 function patientSelector(){
  const completed=localStorage.getItem(completionKey(1))==="yes";
  const cards=Array.from({length:10},(_,i)=>{
-  const n=i+1,available=releasedCaseIds.includes(n),finished=available&&localStorage.getItem(completionKey(n))==="yes";
+  const n=i+1,available=stageUnlocked(n),finished=available&&stageDone(n);
   const status=finished?"✓ COMPLETED":available?"● AVAILABLE":"🔒 LOCKED";
-  const sub=finished?"Completed · Replay or continue":available?"Start this clinical case":"Complete previous stages · Case not yet released";
+  const sub=finished?"Completed · Replay or continue":available?"Start this clinical case":releasedCaseIds.includes(n)?"Complete Stage "+String(n-1).padStart(2,"0")+" to unlock":"Case not yet released";
   return '<button class="stage-card '+(available?'stage-open':'stage-locked')+'" '+(available?'onclick="startPatient('+n+')"':'disabled aria-disabled="true"')+'><span class="stage-number">STAGE '+String(n).padStart(2,"0")+'</span><strong>Patient '+String(n).padStart(2,"0")+'</strong><span class="stage-status">'+status+'</span><small>'+sub+'</small></button>';
  }).join("");
  shell(`<main class="screen stage-selection"><div class="eye">ENDO · CLINICAL JOURNEY</div><h1>Choose Your Stage.</h1><p class="lead">Finish a patient's diagnosis to complete that stage. Future stages unlock in order when their cases are released.</p><div class="stage-grid">${cards}</div><div class="exam-session-actions"><button class="btn" onclick="restartPatient()">↻ Restart Current Patient</button><button class="btn" onclick="go('landing')">← Home</button></div></main>`);
