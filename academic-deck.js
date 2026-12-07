@@ -373,7 +373,7 @@ function contextScene(){
  return null;
 }
 /* Stage link: each patient (stage) has a teaching topic. Opening Academic Mode from inside a case lands on
-   that topic; a second button jumps to the scene for the student's current step. Approved mapping 2026-12-07. */
+   the scene for the student's current step; buttons jump to the stage topic or back to the step. Approved mapping 2026-12-07. */
 const STAGE_TOPIC={1:"thermal-response",2:"thermal-response",3:"percussion-palpation",4:"visual",5:"present-illness",6:"thermal-tests",7:"vitality",8:"special-tests",9:"present-illness",10:"thermal-tests"};
 const sceneIndex=id=>SCENES.findIndex(sc=>sc.id===id);
 const baseGold=window.gold;
@@ -385,7 +385,8 @@ window.gold=function(from){
  /* remembered for the jump buttons; cleared when Academic Mode is opened from outside a case */
  s.goldStage=stage>=0?{i:stage,caseId}:null;
  s.goldStep=step>=0?step:null;
- if(stage>=0)s.goldSlide=stage;else if(step>=0)s.goldSlide=step;
+ /* user's choice 2026-12-08: open on the current step first; the stage topic is one tap away */
+ if(step>=0)s.goldSlide=step;else if(stage>=0)s.goldSlide=stage;
  return baseGold(from);
 };
 function jumpBar(){
