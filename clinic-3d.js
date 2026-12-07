@@ -1,184 +1,238 @@
-/* v0.6 WebGL clinic: 3D-only presentation; no legacy CSS room fallback. */
+/* v9 "premium diorama" clinic (2026-12-08).
+   The clinic sits on a plinth like a scale model: textured floors, two-tone walls with a walnut cap,
+   sculpted furniture, soft shadows, ambient occlusion and a gentle glow on lamps and screens.
+   Camera, controls, room size and furniture footprints are unchanged, so walking and collisions
+   in scene-v03.js still match. */
 let active=null;
 const THREE_URL="https://cdn.jsdelivr.net/npm/three@0.160.1/build/three.module.js";
+const JSM="https://cdn.jsdelivr.net/npm/three@0.160.1/examples/jsm/";
 export async function mountClinic3D(stage,getPosition){
  if(!stage)return;if(!window.WebGLRenderingContext){const msg=stage.querySelector(".walk-status");if(msg)msg.textContent="3D clinic requires WebGL in this browser.";return}
  let T;try{T=await import(THREE_URL)}catch(e){console.warn("3D clinic unavailable",e);const msg=stage.querySelector(".walk-status");if(msg)msg.textContent="Unable to load the 3D clinic. Please refresh.";return}
+ /* helpers loaded together; each one is optional and the clinic still renders without it */
+ const opt=p=>import(JSM+p).catch(()=>({}));
+ const [{RoundedBoxGeometry:RoundedBox},{RoomEnvironment},{EffectComposer},{RenderPass},{GTAOPass},{UnrealBloomPass},{OutputPass}]=await Promise.all([
+  opt("geometries/RoundedBoxGeometry.js"),opt("environments/RoomEnvironment.js"),opt("postprocessing/EffectComposer.js"),opt("postprocessing/RenderPass.js"),opt("postprocessing/GTAOPass.js"),opt("postprocessing/UnrealBloomPass.js"),opt("postprocessing/OutputPass.js")]);
  if(!stage.isConnected||document.querySelector(".walk-stage")!==stage)return;
  if(active)active.dispose();
- const scene=new T.Scene();scene.background=new T.Color(0x11191c);
+ const lowPower=(window.innerWidth||1000)<760;
+ const scene=new T.Scene();scene.background=new T.Color(0x0f1619);
  const camera=new T.OrthographicCamera(-8.8,8.8,6.5,-6.5,.1,80);
  camera.position.set(13,17,19);camera.lookAt(0,0,0);
- const renderer=new T.WebGLRenderer({antialias:true,alpha:false,powerPreference:"low-power"});
- renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.6));
+ const renderer=new T.WebGLRenderer({antialias:true,alpha:false,powerPreference:lowPower?"low-power":"high-performance"});
+ renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,lowPower?1.5:1.6));
  renderer.outputColorSpace=T.SRGBColorSpace;
- /* v8 visual pass: filmic tone mapping, soft shadows and a studio reflection map. Camera/controls unchanged. */
- renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.05;
- const lowPower=(window.innerWidth||1000)<760;
+ renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=.95;
  renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;
  renderer.domElement.className="webgl-clinic";
  stage.insertBefore(renderer.domElement,stage.firstChild);
- const amb=new T.HemisphereLight(0xeef4f1,0x2a2622,1.35);scene.add(amb);
- const key=new T.DirectionalLight(0xffe6c8,2.6);key.position.set(-6,14,8);key.castShadow=true;
+
+ /* ---------- light ---------- */
+ scene.add(new T.HemisphereLight(0xfff4e6,0x2b2420,1.15));
+ const key=new T.DirectionalLight(0xffe3c2,2.5);key.position.set(-6,14,8);key.castShadow=true;
  key.shadow.mapSize.set(lowPower?1024:2048,lowPower?1024:2048);
- Object.assign(key.shadow.camera,{left:-11,right:11,top:9,bottom:-9,near:1,far:40});key.shadow.bias=-.0006;key.shadow.normalBias=.02;key.shadow.radius=4;
+ Object.assign(key.shadow.camera,{left:-11,right:11,top:10,bottom:-10,near:1,far:42});key.shadow.bias=-.0005;key.shadow.normalBias=.025;key.shadow.radius=5;
  scene.add(key);
- const fill=new T.DirectionalLight(0xbfe3ff,.55);fill.position.set(9,6,-6);scene.add(fill);
- /* warm pool of light over the dental chair */
- const chairLight=new T.PointLight(0xffe2b0,6,7,1.6);chairLight.position.set(2.1,2.1,-.6);scene.add(chairLight);
- import("https://cdn.jsdelivr.net/npm/three@0.160.1/examples/jsm/environments/RoomEnvironment.js").then(({RoomEnvironment})=>{
-  if(!stage.isConnected)return;const pm=new T.PMREMGenerator(renderer);scene.environment=pm.fromScene(new RoomEnvironment(),.04).texture;scene.environmentIntensity=.45;pm.dispose();
- }).catch(()=>{});
- const materials={floor:0x3b4446,wall:0x6c7573,ivory:0xeeebe3,metal:0xa9b5b7,wood:0xa48a6a,teal:0x5f9d93,red:0xa24b52,skin:0xc6957d,dark:0x1a2428,glass:0x9cc6cc};
- const GLOW=new Set([0xf4e7bc,0xf3dca9,0xdcece5,0x75a5a0,0xd4e9df,0xb5d6cb]);
- const matCache=new Map();
- function mat(c){
-  if(matCache.has(c))return matCache.get(c);
-  const metal=c===materials.metal||c===0x9eacaf||c===0x8b999a||c===0x687c7c,glass=c===materials.glass;
-  const m=new T.MeshStandardMaterial({color:c,roughness:metal?.28:glass?.08:c===materials.floor?.55:.62,metalness:metal?.85:glass?.1:0});
-  if(GLOW.has(c)){m.emissive=new T.Color(c);m.emissiveIntensity=c===0x75a5a0?.55:.9}
-  if(glass){m.transparent=true;m.opacity=.82}
-  matCache.set(c,m);return m;
- }
- /* soft rounded edges on furniture-sized blocks; thin trim and grout lines stay as plain boxes */
- let RoundedBox=null;
- try{({RoundedBoxGeometry:RoundedBox}=await import("https://cdn.jsdelivr.net/npm/three@0.160.1/examples/jsm/geometries/RoundedBoxGeometry.js"))}catch(e){}
- if(!stage.isConnected)return;
- function geo(w,h,d){const m=Math.min(w,h,d);return RoundedBox&&m>=.09?new RoundedBox(w,h,d,2,Math.min(.07,m*.18)):new T.BoxGeometry(w,h,d)}
- function shade(o){o.castShadow=true;o.receiveShadow=true;return o}
- function box(w,h,d,x,y,z,c){const o=shade(new T.Mesh(geo(w,h,d),mat(c)));o.position.set(x,y,z);scene.add(o);return o}
- function cylinder(r,h,x,y,z,c){const o=shade(new T.Mesh(new T.CylinderGeometry(r,r,h,24),mat(c)));o.position.set(x,y,z);scene.add(o);return o}
- box(16,.25,11,0,-.18,0,materials.floor);
- // Expanded east-side radiology suite (visual room, imaging workflow comes later).
- box(3.1,.25,3.1,6.4,-.17,-3.0,materials.floor);
- box(3.1,1.8,.13,6.4,.78,-4.52,materials.wall);
- box(.13,1.8,3.1,7.9,.78,-3.0,materials.wall);
- box(1.8,1.1,.1,6.5,1.1,-4.43,materials.dark);
- box(1.55,.85,.04,6.5,1.1,-4.36,materials.glass);
- cylinder(.38,1.55,6.25,.7,-2.5,materials.ivory);
- box(.9,.14,.65,6.25,1.45,-2.5,materials.metal);
- box(1.5,.7,.6,6.3,.4,-3.8,materials.ivory);
- // walls and partitions
- box(13,2.1,.18,0,.9,-4.45,materials.wall);box(.18,2.1,9,-6.45,.9,0,materials.wall);
- box(.14,.7,5,-1.1,.28,-1.7,materials.metal);
- // reception counter and monitor
- box(3.4,.85,1.0,-4.1,.5,-2.5,materials.wood);
- box(.8,.55,.12,-4.0,1.23,-2.8,materials.dark);
- box(.65,.34,.04,-4,1.24,-2.72,materials.glass);
- // waiting seats
- for(const x of [-4.9,-3.45]){box(1.1,.22,1.0,x,.38,1.65,materials.teal);box(1.1,.8,.18,x,.75,2.12,materials.teal);for(const dx of [-.38,.38])box(.1,.36,.1,x+dx,.1,1.65,materials.metal)}
- // operatory cabinets
- box(1.2,1.2,2.7,5.45,.55,-2.1,materials.ivory);
- for(const z of [-3,-2.1,-1.2])box(.08,.07,.52,4.81,.78,z,materials.metal);
- // dental chair base, reclining back, headrest
- cylinder(.8,.22,2.1,.06,.8,materials.metal);
- box(1.2,.35,2.0,2.1,.66,1.05,materials.ivory);
- const back=box(1.2,.3,1.6,2.1,1.13,-.52,materials.ivory);back.rotation.x=-.43;
- box(.75,.23,.48,2.1,1.6,-1.38,materials.ivory);
- box(.72,.25,.75,2.1,.58,2.42,materials.ivory);
- // light arm and luminaire
- cylinder(.08,2.6,.1,1.25,-2.7,materials.metal);
- const arm=box(2.4,.09,.1,1.05,2.45,-2.7,materials.metal);arm.rotation.z=-.12;
- cylinder(.55,.2,2.1,2.25,-2.7,0xf4e7bc);
- // instrument trolley
- box(1.3,.12,.75,.05,1.0,1.7,materials.metal);
- for(const x of [-.5,.55])for(const z of [1.4,2])box(.08,.95,.08,x,.48,z,materials.metal);
- // v0.9 clinic environment pass — richer geometry, still mobile friendly.
- const porcelain=0xd8ded9,accent=0x8dbbb1,brass=0xbca57c,screen=0x24363d;
- // Floor tiles and subtle grout: thin strips avoid heavy texture downloads.
- for(let x=-6;x<=6;x+=1.25)box(.012,.008,9,x,-.048,0,0x445154);
- for(let z=-4;z<=4;z+=1.25)box(13,.008,.012,0,-.048,z,0x445154);
- // Baseboards and wall cladding.
- box(12.8,.16,.06,0,.09,-4.31,0x9ca7a4);
- box(.06,.16,8.8,-6.31,.09,0,0x9ca7a4);
- for(const x of [-4.8,-2.8,-.8,1.2,3.2,5.2])box(.018,1.6,.035,x,1.12,-4.31,0x687476);
- // Ceiling-like soft luminous wall panels.
- for(const x of [-3.7,.1,3.9]){
-  box(2.25,.11,.09,x,1.93,-4.27,0xdcece5);
-  box(2.4,.035,.12,x,1.83,-4.25,brass);
- }
- // Reception front fluting and counter surface.
- box(3.6,.11,1.13,-4.1,1.0,-2.5,porcelain);
- for(let x=-5.6;x<=-2.6;x+=.21)box(.045,.7,.035,x,.52,-1.975,0x887965);
- // Waiting zone: plant, pot and slender trunk.
- cylinder(.31,.38,-5.65,.18,3.2,porcelain);
- cylinder(.07,.72,-5.65,.7,3.2,0x69594b);
- for(let i=0;i<6;i++){const a=i*Math.PI/3;const leaf=new T.Mesh(new T.SphereGeometry(.28,8,6),mat(0x477d67));leaf.position.set(-5.65+Math.cos(a)*.23,1.08,3.2+Math.sin(a)*.23);leaf.scale.set(.65,1.3,.65);scene.add(leaf)}
- // Clinical cabinets with inset doors and countertop.
- box(1.5,.13,3.1,5.42,1.25,-2.1,porcelain);
- for(const z of [-3.18,-2.18,-1.18]){
-  box(.045,.84,.85,4.64,.62,z,0xe1e4dd);
-  box(.055,.055,.42,4.59,.78,z,brass);
- }
- // Examination monitor on swivel mount.
- cylinder(.07,.7,3.95,1.6,-3.45,materials.metal);
- const monitor=box(1.15,.8,.08,3.95,2.03,-3.42,screen);
- box(.94,.59,.018,3.95,2.03,-3.36,0x75a5a0);
- box(.65,.035,.025,3.95,2.08,-3.34,0xd4e9df);
- // Dental unit: chair upholstery and armrests.
- box(1.28,.07,1.8,2.1,.88,.9,accent);
- for(const x of [1.4,2.8]){
-  box(.14,.12,1.15,x,.94,.8,porcelain);
-  cylinder(.07,.62,x,.56,.45,materials.metal);
- }
- // Tray instruments: subtle organized metal instruments.
- for(let i=0;i<5;i++){
-  const inst=box(.035,.025,.44,-.48+i*.2,1.1,1.68,materials.metal);
-  inst.rotation.y=.1;
- }
- // Overhead operatory lamp housing with a luminous inset.
- const lamp=box(.85,.14,.46,2.1,2.13,-2.7,porcelain);
- box(.62,.025,.32,2.1,2.04,-2.7,0xf3dca9);
- // A compact wall clock and hygiene dispenser.
- cylinder(.27,.045,-2.05,1.53,-4.28,porcelain);
- box(.25,.4,.14,-1.65,.92,-4.18,porcelain);
- box(.18,.055,.14,-1.65,.69,-4.1,materials.metal);
- // v8 details: daylight window, framed anatomy chart, waiting rug, ceiling downlights.
- box(.1,1.15,2.5,-6.37,1.12,.35,0x2b3539);
- const daylight=new T.Mesh(new T.PlaneGeometry(2.3,.98),new T.MeshStandardMaterial({color:0xcfe8f2,emissive:0xa9d4e6,emissiveIntensity:.85,roughness:.2}));
- daylight.rotation.y=Math.PI/2;daylight.position.set(-6.31,1.12,.35);scene.add(daylight);
- box(.06,.05,2.5,-6.3,1.12,.35,0x2b3539);box(.06,1.1,.05,-6.3,1.12,.35,0x2b3539);
- const sun=new T.SpotLight(0xd9f0ff,7,9,.75,.8,1.4);sun.position.set(-6.1,1.7,.35);sun.target.position.set(-3.5,0,.6);scene.add(sun,sun.target);
- box(1.05,.78,.05,-.25,1.2,-4.33,0x2b3539);
- box(.92,.65,.02,-.25,1.2,-4.3,0xf2efe6);
- for(let i=0;i<4;i++){const t=new T.Mesh(new T.CapsuleGeometry(.055,.16,4,8),mat(0xdedad0));t.position.set(-.58+i*.22,1.24,-4.28);scene.add(t);const r=new T.Mesh(new T.ConeGeometry(.04,.18,8),mat(0xd2b48c));r.position.set(-.58+i*.22,1.07,-4.28);r.rotation.z=Math.PI;scene.add(r)}
- box(.7,.03,.02,-.25,1.46,-4.29,materials.teal);
- box(3.4,.035,2.2,-4.2,-.035,2.05,0x56706c);
- // character rig
+ const fill=new T.DirectionalLight(0xc4e2ff,.5);fill.position.set(9,6,-6);scene.add(fill);
+ if(RoomEnvironment){const pm=new T.PMREMGenerator(renderer);scene.environment=pm.fromScene(new RoomEnvironment(),.04).texture;scene.environmentIntensity=.4;pm.dispose()}
+
+ /* ---------- materials ---------- */
+ const cache=new Map();
+ function M(color,o={}){const k=color+JSON.stringify(o);if(cache.has(k))return cache.get(k);
+  const m=new T.MeshStandardMaterial({color,roughness:o.r??.6,metalness:o.m??0});
+  if(o.e){m.emissive=new T.Color(o.ec??color);m.emissiveIntensity=o.e}
+  if(o.op!=null){m.transparent=true;m.opacity=o.op}
+  if(o.map)m.map=o.map;cache.set(k,m);return m}
+ const C={plinth:0x1e2427,brass:0xc9a46a,wallLow:0x6f9a90,wallUp:0xeae2d3,cap:0x4a3527,ivory:0xf1ede4,porcelain:0xe4e7e2,mint:0x7fc0b2,mintDeep:0x5a9d90,wood:0xb88a5c,woodDark:0x7a5537,steel:0xc4ccd0,dark:0x1c2529,glass:0xbfe0e6,leaf:0x4f8a5c,leafDark:0x3a6e49,terracotta:0xc77b55,skin:0xc6957d,red:0xa24b52,teal:0x5f9d93};
+ const steel=M(C.steel,{r:.25,m:.9});
+
+ /* ---------- procedural textures (no downloads) ---------- */
+ function canvasTex(w,h,draw,rx=1,ry=1){const c=document.createElement("canvas");c.width=w;c.height=h;draw(c.getContext("2d"),w,h);const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;t.wrapS=t.wrapT=T.RepeatWrapping;t.repeat.set(rx,ry);t.anisotropy=4;return t}
+ const rnd=(a=>()=>(a=(a*16807)%2147483647)/2147483647)(7);
+ const planks=canvasTex(512,512,(g,w,h)=>{const rows=8,ph=h/rows;for(let r=0;r<rows;r++){let x=-rnd()*200;while(x<w){const len=180+rnd()*160,l=52+rnd()*10;g.fillStyle=`hsl(30,${38+rnd()*8}%,${l}%)`;g.fillRect(x,r*ph,len,ph);g.strokeStyle="rgba(70,40,20,.10)";for(let i=0;i<5;i++){g.beginPath();const y=r*ph+4+rnd()*(ph-8);g.moveTo(x,y);g.bezierCurveTo(x+len*.3,y+rnd()*6-3,x+len*.6,y+rnd()*6-3,x+len,y);g.stroke()}g.fillStyle="rgba(50,30,15,.45)";g.fillRect(x,r*ph,2,ph);x+=len}g.fillStyle="rgba(50,30,15,.5)";g.fillRect(0,r*ph,w,2)}},2.6,2.2);
+ const tiles=canvasTex(256,256,(g,w,h)=>{g.fillStyle="#bfc8c3";g.fillRect(0,0,w,h);for(let i=0;i<900;i++){g.fillStyle=`rgba(${rnd()<.5?120:255},${rnd()<.5?140:255},${130},${.05+rnd()*.08})`;g.fillRect(rnd()*w,rnd()*h,2,2)}g.fillStyle="#a3ada8";g.fillRect(0,0,w,3);g.fillRect(0,0,3,h);g.fillRect(0,h/2,w,2);g.fillRect(w/2,0,2,h)},4.5,4);
+ const sign=canvasTex(512,128,(g,w,h)=>{g.fillStyle="#3b2a1f";g.fillRect(0,0,w,h);g.fillStyle="#e3c58e";g.font="bold 64px Inter, system-ui, sans-serif";g.textAlign="center";g.fillText("ENDO",w/2,70);g.font="600 20px Inter, system-ui, sans-serif";g.fillText("D I A G N O S T I C   C L I N I C",w/2,104)});
+ const xray=canvasTex(256,160,(g,w,h)=>{g.fillStyle="#0b1316";g.fillRect(0,0,w,h);const gr=g.createRadialGradient(w/2,h/2,10,w/2,h/2,w/1.6);gr.addColorStop(0,"rgba(120,150,160,.35)");gr.addColorStop(1,"rgba(0,0,0,0)");g.fillStyle=gr;g.fillRect(0,0,w,h);for(let i=0;i<12;i++){const x=24+i*18.5,up=i>1&&i<10;g.fillStyle="rgba(230,240,240,.85)";g.beginPath();g.ellipse(x,h/2-22,7,up?18:14,0,0,Math.PI*2);g.fill();g.beginPath();g.ellipse(x,h/2+22,7,up?18:14,0,0,Math.PI*2);g.fill();g.fillStyle="rgba(200,215,220,.45)";g.fillRect(x-2,h/2-62,4,26);g.fillRect(x-2,h/2+36,4,26)}});
+
+ /* ---------- geometry helpers ---------- */
+ function rgeo(w,h,d,r){const m=Math.min(w,h,d);return RoundedBox&&m>=.06?new RoundedBox(w,h,d,3,Math.min(r??.06,m*.3)):new T.BoxGeometry(w,h,d)}
+ function add(mesh,x=0,y=0,z=0,parent=scene){mesh.position.set(x,y,z);mesh.castShadow=true;mesh.receiveShadow=true;parent.add(mesh);return mesh}
+ const box=(w,h,d,x,y,z,mat,r,parent)=>add(new T.Mesh(rgeo(w,h,d,r),mat),x,y,z,parent);
+ const cyl=(rt,rb,h,x,y,z,mat,seg=28,parent)=>add(new T.Mesh(new T.CylinderGeometry(rt,rb,h,seg),mat),x,y,z,parent);
+ const sph=(r,x,y,z,mat,parent)=>add(new T.Mesh(new T.SphereGeometry(r,20,14),mat),x,y,z,parent);
+ function lathe(pts,x,y,z,mat,parent){return add(new T.Mesh(new T.LatheGeometry(pts.map(([a,b])=>new T.Vector2(a,b)),32),mat),x,y,z,parent)}
+ function glowLight(color,intensity,dist,x,y,z){const l=new T.PointLight(color,intensity,dist,1.8);l.position.set(x,y,z);scene.add(l);return l}
+
+ /* ---------- plinth and floors ---------- */
+ box(16.6,.5,11.4,0,-.31,0,M(C.plinth,{r:.8}),.12);
+ box(16.64,.035,11.44,0,-.1,0,M(C.brass,{r:.35,m:.8}),.01);
+ const shadowCatcher=new T.Mesh(new T.PlaneGeometry(60,60),new T.ShadowMaterial({opacity:.32}));shadowCatcher.rotation.x=-Math.PI/2;shadowCatcher.position.y=-.57;shadowCatcher.receiveShadow=true;scene.add(shadowCatcher);
+ function floor(w,d,x,z,map){const f=new T.Mesh(new T.PlaneGeometry(w,d),M(0xffffff,{r:.55,map}));f.rotation.x=-Math.PI/2;f.position.set(x,-.05,z);f.receiveShadow=true;scene.add(f);return f}
+ floor(6.45,9.1,-4.13,0,planks);           // waiting area: warm oak planks
+ floor(9.1,9.1,3.45,0,tiles);              // operatory: light tiles
+ floor(3.05,3.05,6.42,-3.0,tiles);         // radiology alcove
+
+ /* ---------- walls: sage wainscot, cream plaster, walnut cap ---------- */
+ function wall(len,x,z,alongX){const w=alongX?len:.18,d=alongX?.18:len;
+  box(w,.9,d,x,.4,z,M(C.wallLow,{r:.7}),.02);box(w,1.16,d,x,1.43,z,M(C.wallUp,{r:.85}),.02);
+  box(alongX?len+.04:.24,.07,alongX?.24:len+.04,x,2.04,z,M(C.cap,{r:.5}),.02);
+  box(alongX?len:.03,.03,alongX?.03:len,x+(alongX?0:.1),.86,z+(alongX?.1:0),M(C.ivory,{r:.4}),.01)}
+ wall(14.45,.725,-4.45,true);               // back wall incl. radiology alcove
+ wall(9,-6.45,0,false);                     // left wall
+ wall(3.05,7.9,-3.0,false);                 // radiology side wall
+ for(const [x,z,w,d] of [[0,-4.33,14.4,.04],[-6.33,0,.04,8.9]])box(w,.12,d,x,.02,z,M(0x5c4636,{r:.5}),.01); // skirting
+
+ /* window with blinds and daylight on the left wall */
+ box(.12,1.22,2.6,-6.36,1.25,.35,M(0xf3efe6,{r:.4}),.03);
+ const day=new T.Mesh(new T.PlaneGeometry(2.36,1.0),M(0xd6eef7,{e:1.1,ec:0xbfe3f2,r:.2}));day.rotation.y=Math.PI/2;day.position.set(-6.29,1.25,.35);scene.add(day);
+ for(let i=0;i<9;i++)box(.02,.03,2.34,-6.25,.82+i*.105,.35,M(0xf7f4ee,{r:.5}),.01);
+ const sun=new T.SpotLight(0xdff2ff,9,10,.8,.85,1.3);sun.position.set(-6.1,1.8,.35);sun.target.position.set(-3.6,0,.6);scene.add(sun,sun.target);
+
+ /* ---------- reception (footprint -4.1,-2.5 · 3.4 × 1.0) ---------- */
+ box(3.4,.92,1.0,-4.1,.42,-2.5,M(C.woodDark,{r:.55}),.08);
+ for(let x=-5.72;x<=-2.5;x+=.13)box(.07,.82,.04,x,.43,-1.99,M(C.wood,{r:.5}),.02);
+ box(3.56,.07,1.12,-4.1,.92,-2.5,M(0xf4f1ea,{r:.25}),.03);
+ box(.85,.5,.05,-4.4,1.25,-2.75,M(C.dark,{r:.4}),.03);box(.75,.4,.01,-4.4,1.26,-2.72,M(0x9fd3d6,{e:.6,ec:0x7cc4c9}),.005);cyl(.04,.07,.18,-4.4,1.0,-2.78,steel,16);
+ sph(.08,-3.2,1.0,-2.4,M(C.brass,{r:.3,m:.8}));
+ pot(-5.55,.96,-2.55,.12,.5);
+ /* clinic sign on the back wall */
+ box(2.2,.56,.06,-4.1,1.55,-4.33,M(C.cap,{r:.5}),.03);
+ const signFace=new T.Mesh(new T.PlaneGeometry(2.1,.5),new T.MeshStandardMaterial({map:sign,roughness:.5,emissive:0xffffff,emissiveMap:sign,emissiveIntensity:.25}));signFace.position.set(-4.1,1.55,-4.295);scene.add(signFace);
+
+ /* ---------- waiting area (seats at -4.9 / -3.45, 1.65) ---------- */
+ const sofa=M(C.mint,{r:.75}),sofaDeep=M(C.mintDeep,{r:.75});
+ box(2.6,.3,1.0,-4.17,.24,1.68,sofaDeep,.1);
+ for(const x of [-4.87,-3.47]){box(1.22,.18,.82,x,.45,1.6,sofa,.09);box(1.22,.62,.22,x,.72,2.08,sofa,.1)}
+ for(const x of [-5.5,-2.84])box(.18,.48,1.0,x,.5,1.68,sofaDeep,.08);
+ for(const x of [-5.3,-3.05])for(const z of [1.25,2.1])cyl(.03,.02,.12,x,.03,z,M(C.woodDark),10);
+ box(.42,.18,.08,-5.1,.72,1.95,M(0xe8b65f,{r:.8}),.06);  // cushion
+ /* side table with a lamp */
+ cyl(.28,.28,.05,-6.0,.58,1.65,M(C.wood,{r:.45}),32);cyl(.04,.04,.56,-6.0,.29,1.65,M(C.woodDark),12);
+ cyl(.07,.1,.3,-6.0,.76,1.65,M(C.ivory,{r:.3}),20);
+ const shade=lathe([[.0,.0],[.16,0],[.1,.2],[0,.2]],-6.0,.9,1.65,M(0xfff1d6,{e:.9,ec:0xffd9a0,r:.6}));
+ glowLight(0xffcf8a,2.2,3.2,-6.0,1.05,1.65);
+ /* round rug */
+ const rug=new T.Mesh(new T.CylinderGeometry(1.45,1.45,.02,48),M(0xd8cbb4,{r:.95}));add(rug,-4.15,-.035,2.3);rug.castShadow=false;
+ const rugRing=new T.Mesh(new T.TorusGeometry(1.3,.025,6,64),M(C.mintDeep,{r:.9}));rugRing.rotation.x=Math.PI/2;add(rugRing,-4.15,-.02,2.3);rugRing.castShadow=false;
+ /* plants */
+ function pot(x,y,z,r=.3,h=.38){lathe([[0,0],[r*.75,0],[r,h],[r*.9,h],[0,h]],x,y,z,M(C.terracotta,{r:.8}));
+  const n=Math.round(7+r*12);for(let i=0;i<n;i++){const a=i/n*Math.PI*2+rnd(),t=.4+rnd()*.6;const leaf=new T.Mesh(new T.SphereGeometry(r*.75,10,8),M(rnd()<.5?C.leaf:C.leafDark,{r:.7}));leaf.scale.set(.45,1.25,.45);leaf.rotation.set(Math.cos(a)*.5*t,0,Math.sin(a)*.5*t);add(leaf,x+Math.cos(a)*r*.45*t,y+h+r*.9*t,z+Math.sin(a)*r*.45*t)}}
+ pot(-5.75,-.05,3.4,.34,.42);
+ pot(-1.55,-.05,3.75,.26,.34);
+ /* water cooler */
+ box(.4,.95,.4,-5.95,.43,-.9,M(C.ivory,{r:.4}),.06);cyl(.15,.15,.42,-5.95,1.12,-.9,M(0x9fd6ea,{op:.6,r:.05}),24);
+ /* wall art */
+ for(const [x,c] of [[-5.55,0xe8b65f],[-4.95,C.mintDeep]]){box(.5,.62,.04,x,1.55,-4.32,M(0xf6f2ea,{r:.5}),.01);box(.38,.5,.01,x,1.55,-4.3,M(c,{r:.8}),.005)}
+
+ /* ---------- partition (x -1.1, z -4.2…0.8): oak base, frosted glass ---------- */
+ box(.16,.62,5,-1.1,.26,-1.7,M(C.wood,{r:.5}),.04);
+ box(.06,.62,4.9,-1.1,.88,-1.7,M(C.glass,{op:.35,r:.1}),.02);
+ box(.18,.05,5.04,-1.1,1.21,-1.7,M(C.wood,{r:.5}),.02);
+ /* clock and hand sanitiser */
+ cyl(.27,.27,.05,-2.05,1.53,-4.3,M(C.ivory,{r:.3}),40).rotation.x=Math.PI/2;
+ for(const [len,rot] of [[.17,.6],[.12,-1.2]]){const hnd=box(.02,len,.01,-2.05,1.53+len*.4,-4.27,M(C.dark),.004);hnd.rotation.z=rot}
+ box(.22,.38,.12,-1.65,.95,-4.3,M(C.ivory,{r:.3}),.04);
+
+ /* ---------- operatory: dental chair (footprint 2.1, 0.8) ---------- */
+ const shell=M(0xf4f5f2,{r:.35}),uph=M(C.mint,{r:.55});
+ lathe([[0,0],[.62,0],[.62,.05],[.5,.1],[0,.1]],2.1,-.05,.75,shell);           // floor plate
+ lathe([[0,0],[.22,0],[.2,.55],[.16,.6],[0,.6]],2.1,.05,.75,shell);              // pedestal
+ box(1.0,.16,1.7,2.1,.7,.85,shell,.07);                                          // seat shell
+ box(.98,.17,1.5,2.1,.86,.75,uph,.08);                                           // seat cushion
+ /* backrest hinges at the back of the seat and rises up and away from it (a reclined dental chair) */
+ const back=new T.Group();back.position.set(2.1,.86,.05);back.rotation.x=.72;scene.add(back);
+ box(.98,.17,1.45,0,.12,-.72,shell,.07,back);box(.92,.12,1.36,0,.25,-.72,uph,.08,back);
+ box(.58,.14,.36,0,.32,-1.62,uph,.08,back);                                       // headrest
+ box(.82,.15,.62,2.1,.6,2.15,shell,.06);box(.78,.12,.58,2.1,.72,2.15,uph,.07);     // leg rest
+ for(const x of [1.5,2.7])box(.12,.1,.9,x,1.05,.55,M(0xd7dcda,{r:.4}),.05);       // armrests
+ /* delivery unit and handpieces */
+ cyl(.05,.05,.95,3.15,.45,-.2,steel,16);box(.62,.1,.4,3.15,1.0,-.2,shell,.05);
+ for(let i=0;i<3;i++){const hp=cyl(.022,.03,.36,2.95+i*.18,1.2,-.2,M(i===1?0x87b7c9:0xdfe5e7,{r:.3,m:.4}),14);hp.rotation.z=.25}
+ /* spittoon */
+ cyl(.06,.06,.9,3.45,.45,.9,shell,16);lathe([[0,0],[.22,0],[.3,.12],[.27,.13],[.18,.03],[0,.03]],3.45,.92,.9,M(0xf4f6f4,{r:.15}));
+ cyl(.06,.05,.14,3.72,1.0,.85,M(0xbfe8ef,{op:.7,r:.05}),16);
+ /* doctor's stool */
+ for(let i=0;i<5;i++){const a=i/5*Math.PI*2;const leg=box(.32,.04,.06,1.45+Math.cos(a)*.15,.02,-.95+Math.sin(a)*.15,M(C.dark,{r:.4}),.02);leg.rotation.y=-a}
+ cyl(.03,.03,.45,1.45,.25,-.95,steel,12);cyl(.24,.22,.1,1.45,.5,-.95,M(C.mintDeep,{r:.6}),28);
+ /* operatory light on a floor pole (pole footprint .1,-2.7) */
+ cyl(.07,.09,2.35,.1,1.12,-2.7,M(0xf1f2ef,{r:.35}),20);lathe([[0,0],[.3,0],[.26,.06],[0,.06]],.1,-.05,-2.7,shell);
+ /* one continuous arm from the pole top to a hanging lamp head above the headrest */
+ {const ax=.1,az=-2.7,bx=2.1,bz=-1.3,dx=bx-ax,dz=bz-az,len=Math.hypot(dx,dz);
+  sph(.1,ax,2.3,az,M(0xe9ebe7,{r:.3}));
+  const arm=box(len,.09,.09,(ax+bx)/2,2.3,(az+bz)/2,M(0xf1f2ef,{r:.35}),.04);arm.rotation.y=-Math.atan2(dz,dx);
+  sph(.08,bx,2.3,bz,M(0xe9ebe7,{r:.3}));cyl(.035,.035,.22,bx,2.18,bz,M(0xf1f2ef,{r:.35}),12)}
+ const lampHead=box(.7,.14,.34,2.1,2.02,-1.3,M(0xf4f5f3,{r:.3}),.07);
+ box(.06,.06,.3,1.7,2.02,-1.3,M(C.dark,{r:.5}),.02);box(.06,.06,.3,2.5,2.02,-1.3,M(C.dark,{r:.5}),.02);
+ const lampFace=new T.Mesh(new T.PlaneGeometry(.58,.24),M(0xfff6dd,{e:2.2,ec:0xfff0c8}));lampFace.rotation.x=Math.PI/2;lampFace.position.set(2.1,1.945,-1.3);scene.add(lampFace);
+ /* soft mat under the chair */
+ const mat=new T.Mesh(new T.CylinderGeometry(1.5,1.5,.015,48),M(0xa9c4bd,{r:.9}));add(mat,2.1,-.04,.6);mat.castShadow=false;
+ const chairLight=new T.SpotLight(0xfff0d0,5,5,.5,.7,1.4);chairLight.position.set(2.1,1.95,-1.3);chairLight.target.position.set(2.1,.9,-.3);scene.add(chairLight,chairLight.target);
+ /* instrument trolley (footprint .05,1.7) */
+ box(1.3,.06,.75,.05,1.0,1.7,M(0xf1f2ef,{r:.3}),.03);box(1.2,.05,.65,.05,.45,1.7,M(0xf1f2ef,{r:.3}),.03);
+ for(const x of [-.53,.63])for(const z of [1.4,2.0]){cyl(.022,.022,.98,x,.5,z,steel,10);sph(.045,x,.0,z,M(C.dark))}
+ box(.9,.03,.5,.05,1.05,1.7,M(0xbcd9e6,{r:.4}),.02);
+ for(let i=0;i<5;i++){const t=box(.025,.02,.38,-.28+i*.14,1.08,1.7,steel,.008);t.rotation.y=.12}
+ box(.22,.12,.16,.5,1.11,1.55,M(0x7ec8e3,{r:.6}),.03);   // glove box
+
+ /* ---------- cabinets with sink (footprint 5.45,-2.1 · 1.2 × 2.7) ---------- */
+ box(1.2,.9,2.7,5.45,.4,-2.1,M(0xf3f1ec,{r:.4}),.05);
+ box(1.32,.07,2.84,5.45,.88,-2.1,M(0xe9e3d8,{r:.2}),.03);
+ for(const z of [-3.1,-2.1,-1.1]){box(.03,.78,.86,4.84,.42,z,M(0xf7f6f2,{r:.4}),.015);box(.04,.04,.36,4.8,.7,z,M(C.brass,{r:.3,m:.8}),.015)}
+ box(.6,.04,.5,5.45,.915,-2.65,M(0xcfd6d8,{r:.2,m:.6}),.02);                      // sink
+ const tap=cyl(.025,.025,.3,5.7,1.05,-2.65,steel,12);const spout=box(.28,.04,.04,5.58,1.2,-2.65,steel,.015);
+ for(const [z,c] of [[-1.6,0x7ec8e3],[-1.35,0xe8a0b8],[-1.1,0x9ad3a5]])box(.2,.12,.16,5.25,.98,z,M(c,{r:.6}),.03);
+ box(.06,.03,2.5,4.86,.12,-2.1,M(0xd5f0e6,{e:1.2,ec:0xc8f0e0}),.01);              // toe-kick light
+ /* monitor on a stand showing a radiograph */
+ cyl(.06,.09,.7,3.95,1.25,-3.45,steel,16);
+ box(1.18,.78,.07,3.95,2.0,-3.42,M(C.dark,{r:.35}),.04);
+ const scr=new T.Mesh(new T.PlaneGeometry(1.06,.66),new T.MeshStandardMaterial({map:xray,emissive:0xffffff,emissiveMap:xray,emissiveIntensity:.9,roughness:.3}));scr.position.set(3.95,2.0,-3.38);scene.add(scr);
+ /* x-ray light box and diplomas on the back wall */
+ box(.95,.6,.06,2.45,1.45,-4.33,M(0xe8eceb,{r:.4}),.02);
+ const box2=new T.Mesh(new T.PlaneGeometry(.85,.5),new T.MeshStandardMaterial({map:xray,emissive:0xffffff,emissiveMap:xray,emissiveIntensity:1.1}));box2.position.set(2.45,1.45,-4.295);scene.add(box2);
+ for(const x of [.95,1.45]){box(.4,.3,.03,x,1.55,-4.32,M(C.woodDark,{r:.5}),.01);box(.32,.22,.01,x,1.55,-4.3,M(0xf7f3e8,{r:.7}),.004)}
+ /* wall sconces */
+ for(const x of [-2.6,.2,3.3]){box(.14,.24,.1,x,1.75,-4.3,M(C.brass,{r:.3,m:.8}),.03);const s=lathe([[0,0],[.12,0],[.07,.16],[0,.16]],x,1.82,-4.22,M(0xfff3d9,{e:1.6,ec:0xffdca0}));glowLight(0xffd59a,1.4,2.6,x,1.85,-4.05)}
+
+ /* ---------- radiology alcove ---------- */
+ lathe([[0,0],[.42,0],[.42,.05],[0,.05]],6.25,-.05,-2.5,M(0xe7e9e6,{r:.4}));
+ cyl(.13,.15,1.75,6.25,.83,-2.5,M(0xf2f3f0,{r:.35}),24);
+ box(1.0,.18,.7,6.25,1.62,-2.5,M(0xf2f3f0,{r:.35}),.07);
+ box(.5,.42,.16,5.9,1.35,-2.2,M(0xe2e6e5,{r:.35}),.06);
+ sph(.06,6.25,1.2,-2.1,M(0x6fd3c4,{e:1.4,ec:0x6fd3c4}));
+ box(1.5,.7,.6,6.3,.3,-3.85,M(0xf0eee8,{r:.4}),.05);
+ box(.6,1.2,.05,7.3,.8,-1.75,M(0x9db7c0,{op:.55,r:.1}),.02);                         // lead glass screen
+
+ /* ---------- characters ---------- */
  function character(shirt,px,pz){
- const g=new T.Group();
- const body=new T.Mesh(new T.CylinderGeometry(.31,.35,.83,12),mat(shirt));body.position.y=.75;g.add(body);
- const head=new T.Mesh(new T.SphereGeometry(.26,12,10),mat(materials.skin));head.position.y=1.42;g.add(head);
- const hair=new T.Mesh(new T.SphereGeometry(.263,12,8,0,Math.PI*2,0,Math.PI*.43),mat(materials.dark));hair.position.y=1.49;g.add(hair);
- for(const dx of [-.17,.17]){const leg=new T.Mesh(new T.CylinderGeometry(.1,.11,.5,8),mat(materials.dark));leg.position.set(dx,.19,0);g.add(leg)}
- g.position.set(px,0,pz);scene.add(g);return g;
+  const g=new T.Group();
+  const body=new T.Mesh(new T.CylinderGeometry(.31,.35,.83,16),M(shirt));body.position.y=.75;g.add(body);
+  const head=new T.Mesh(new T.SphereGeometry(.26,18,14),M(C.skin,{r:.7}));head.position.y=1.42;g.add(head);
+  const hair=new T.Mesh(new T.SphereGeometry(.263,18,10,0,Math.PI*2,0,Math.PI*.43),M(C.dark));hair.position.y=1.49;g.add(hair);
+  for(const dx of [-.17,.17]){const leg=new T.Mesh(new T.CylinderGeometry(.1,.11,.5,10),M(C.dark));leg.position.set(dx,.19,0);g.add(leg)}
+  g.position.set(px,0,pz);scene.add(g);return g;
  }
- const doctor=character(materials.teal,-3.4,2.4);
- /* Doctor dressed in a white coat over teal scrubs, with arms and a stethoscope; same footprint as before. */
+ const doctor=character(C.teal,-3.4,2.4);
+ /* Doctor in a white coat over teal scrubs, with arms and a stethoscope; same footprint as before. */
  (function dressDoctor(g){
-  const coat=new T.MeshStandardMaterial({color:0xf4f6f3,roughness:.7});
+  const coat=M(0xf6f7f4,{r:.7});
   const body=g.children[0];body.material=coat;
-  body.geometry.dispose();body.geometry=new T.CylinderGeometry(.3,.38,.9,20);body.position.y=.72;
-  const collar=new T.Mesh(new T.CylinderGeometry(.17,.27,.12,20),mat(materials.teal));collar.position.y=1.17;g.add(collar);
+  body.geometry.dispose();body.geometry=new T.CylinderGeometry(.3,.38,.9,24);body.position.y=.72;
+  const collar=new T.Mesh(new T.CylinderGeometry(.17,.27,.12,20),M(C.teal));collar.position.y=1.17;g.add(collar);
   for(const dx of [-.37,.37]){
-   const sleeve=shade(new T.Mesh(new T.CapsuleGeometry(.09,.44,5,10),coat));sleeve.position.set(dx,.83,0);sleeve.rotation.z=dx>0?-.12:.12;g.add(sleeve);
-   const hand=shade(new T.Mesh(new T.SphereGeometry(.085,12,10),mat(materials.skin)));hand.position.set(dx*1.1,.5,0);g.add(hand);
+   const sleeve=new T.Mesh(new T.CapsuleGeometry(.09,.44,5,12),coat);sleeve.position.set(dx,.83,0);sleeve.rotation.z=dx>0?-.12:.12;g.add(sleeve);
+   const hand=new T.Mesh(new T.SphereGeometry(.085,12,10),M(C.skin,{r:.7}));hand.position.set(dx*1.1,.5,0);g.add(hand);
   }
-  const steth=new T.Mesh(new T.TorusGeometry(.17,.016,8,24,Math.PI*1.25),mat(0x22313a));steth.position.set(0,1.05,.2);steth.rotation.set(.35,0,Math.PI*1.12);g.add(steth);
-  const badge=new T.Mesh(new T.BoxGeometry(.1,.07,.01),mat(materials.teal));badge.position.set(.15,.98,.31);g.add(badge);
-  g.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true}});
+  const steth=new T.Mesh(new T.TorusGeometry(.17,.016,8,24,Math.PI*1.25),M(0x22313a));steth.position.set(0,1.05,.2);steth.rotation.set(.35,0,Math.PI*1.12);g.add(steth);
+  const badge=new T.Mesh(new T.BoxGeometry(.1,.07,.01),M(C.teal));badge.position.set(.15,.98,.31);g.add(badge);
  })(doctor);
- const patient=character(materials.red,-3.45,.65);
+ const patient=character(C.red,-3.45,.65);
  // Optional imported patient asset: retain procedural patient if the files are not uploaded yet.
- // Rig and materials are preserved; movement is controlled by the existing patient group.
- const patientFallback=[...patient.children];
  let patientAnimator=null;
- import("https://cdn.jsdelivr.net/npm/three@0.160.1/examples/jsm/loaders/GLTFLoader.js").then(({GLTFLoader})=>{
+ import(JSM+"loaders/GLTFLoader.js").then(({GLTFLoader})=>{
   if(!stage.isConnected)return;
   new GLTFLoader().load("./assets/patient/scene.gltf",gltf=>{
    if(!stage.isConnected)return;
    const model=gltf.scene;
-   // Measure in model-local coordinates: world-space bounds inherit the clinic scale.
    model.updateMatrixWorld(true);
    const bounds=new T.Box3().setFromObject(model);
    const size=bounds.getSize(new T.Vector3());
@@ -204,56 +258,35 @@ export async function mountClinic3D(stage,getPosition){
  const journeyPoints=[new T.Vector3(-3.45,0,2.95),new T.Vector3(-2.15,0,.65),new T.Vector3(-2.15,0,3.5),new T.Vector3(.85,0,3.5),new T.Vector3(3.65,0,3.5),new T.Vector3(3.65,0,.35),new T.Vector3(3.15,0,-.45),treatmentPosition];
  const beginJourney=()=>{patientJourney={start:performance.now()};focusPatient=false;camera.zoom=(stage.clientWidth<900?Math.min(0.68,(stage.clientWidth/stage.clientHeight)*0.92):2.05);camera.position.set(13,17,19);focusTarget.set(0,0,0);camera.lookAt(focusTarget);camera.updateProjectionMatrix()};
  stage.addEventListener("patient-to-chair",beginJourney);
- // Temporary complete-body patient. The previous half-body GLB had detached hands.
- // Keep this reliable stand-in until a properly rigged cinematic asset is ready.
+ // Complete-body stand-in patient arms (used only if the imported model is unavailable).
  for(const dx of [-.36,.36]){
-  const arm=new T.Mesh(new T.CapsuleGeometry(.105,.48,5,9),mat(materials.red));
+  const arm=new T.Mesh(new T.CapsuleGeometry(.105,.48,5,9),M(C.red));
   arm.position.set(dx,1.01,0);arm.rotation.z=dx>0?-.16:.16;patient.add(arm);
-  const hand=new T.Mesh(new T.SphereGeometry(.105,10,8),mat(materials.skin));
+  const hand=new T.Mesh(new T.SphereGeometry(.105,10,8),M(C.skin,{r:.7}));
   hand.position.set(dx*1.19,.65,0);patient.add(hand);
  }
- // Dental operatory: rounded sculpted chair shell instead of only rectangular blocks.
- const upholstery=new T.MeshStandardMaterial({color:0x83bcb2,roughness:.72});
- function cushion(w,h,d,x,y,z,rot=0){
-  const m=new T.Mesh(new T.BoxGeometry(w,h,d,1,1,1),upholstery);
-  m.position.set(x,y,z);m.rotation.x=rot;scene.add(m);
-  const edge=new T.Mesh(new T.BoxGeometry(w*.92,.055,d*.9),mat(0xa5d0c5));
-  edge.position.set(x,y+h*.5+.014,z);edge.rotation.x=rot;scene.add(edge);
- }
- cushion(1.12,.16,1.5,2.1,.97,.75);
- cushion(1.1,.14,1.52,2.1,1.24,-.58,-.43);
- cushion(.69,.14,.39,2.1,1.66,-1.41,-.3);
- // Foot-operated pedestal, joint and tubing holder.
- cylinder(.24,.62,2.1,.34,.7,0x8b999a);
- cylinder(.32,.12,2.1,.68,.7,0xc5cdca);
- cylinder(.12,.2,3.24,.86,-.18,materials.metal);
- box(.5,.14,.3,3.24,1.03,-.18,porcelain);
- for(let i=0;i<3;i++){
-  const tool=new T.Mesh(new T.CylinderGeometry(.028,.037,.42,8),mat(0x9eacaf));
-  tool.position.set(3.04+i*.2,1.25,-.2);tool.rotation.z=.24;scene.add(tool);
- }
- // Assistant-side spittoon and compact water cup.
- cylinder(.31,.12,3.4,1.02,.9,porcelain);
- cylinder(.2,.08,3.4,1.11,.9,0x8baead);
- cylinder(.075,.18,3.7,1.1,.9,0xd5e7e2);
- // Ceiling task light with segmented arm, not just a hovering disc.
- const hinge=new T.Mesh(new T.SphereGeometry(.12,10,8),mat(materials.metal));
- hinge.position.set(2.1,2.43,-2.7);scene.add(hinge);
- for(const x of [1.77,2.43]){
-  const grip=new T.Mesh(new T.CapsuleGeometry(.045,.2,4,7),mat(0x687c7c));
-  grip.position.set(x,2.08,-2.7);scene.add(grip);
- }
- // A restrained illuminated clinical strip under the cabinetry.
- box(.1,.035,2.5,4.66,.17,-2.1,0xb5d6cb);
  let focusPatient=false;let focusStart=0;const focusTarget=new T.Vector3(0,0,0);stage.addEventListener("patient-focus",()=>{focusPatient=true;focusStart=performance.now()});
  // patient ring
- const ring=new T.Mesh(new T.RingGeometry(.44,.53,32),new T.MeshBasicMaterial({color:0xc8ad7c,side:T.DoubleSide}));
+ const ring=new T.Mesh(new T.RingGeometry(.44,.53,40),new T.MeshBasicMaterial({color:0xc8ad7c,side:T.DoubleSide,transparent:true}));
  ring.rotation.x=-Math.PI/2;ring.position.set(-3.45,.025,.65);scene.add(ring);
- /* every solid object casts and receives soft shadows; flat decals and the ring do not */
- scene.traverse(o=>{if(o.isMesh&&o!==ring&&!o.material.isMeshBasicMaterial){o.castShadow=true;o.receiveShadow=true}});
+ /* every solid object casts and receives soft shadows; flat decals, glass and the ring do not */
+ scene.traverse(o=>{if(o.isMesh&&o!==ring&&o!==shadowCatcher&&!o.material.isMeshBasicMaterial&&!o.material.transparent&&!o.geometry.isPlaneGeometry&&!o.geometry.isCircleGeometry){o.castShadow=true;o.receiveShadow=true}else if(o.isMesh&&o!==shadowCatcher){o.castShadow=false}});
+
+ /* ---------- post-processing: ambient occlusion + gentle bloom ---------- */
+ let composer=null,gtao=null,bloom=null;
+ if(EffectComposer&&RenderPass&&OutputPass){
+  try{
+   composer=new EffectComposer(renderer);
+   composer.addPass(new RenderPass(scene,camera));
+   if(GTAOPass){gtao=new GTAOPass(scene,camera,1,1);gtao.output=GTAOPass.OUTPUT.Default;gtao.blendIntensity=.85;gtao.updateGtaoMaterial({radius:.45,distanceExponent:1.4,thickness:1.2,scale:1,samples:lowPower?8:16});gtao.updatePdMaterial({lumaPhi:10,depthPhi:2,normalPhi:3,radius:lowPower?4:8,rings:2,samples:lowPower?8:16});composer.addPass(gtao)}
+   if(UnrealBloomPass&&!lowPower){bloom=new UnrealBloomPass(new T.Vector2(1,1),.22,.35,1.15);composer.addPass(bloom)}
+   composer.addPass(new OutputPass());
+  }catch(e){console.warn("ENDO: post-processing unavailable",e);composer=null}
+ }
+
  let disposed=false,raf=0,last=0;
  function suppressIdle(){return patient.position.x>0}
- function size(){if(disposed)return;const w=stage.clientWidth,h=stage.clientHeight;if(!w||!h)return;renderer.setSize(w,h,false);const aspect=w/h;camera.left=-7.4*aspect;camera.right=7.4*aspect;camera.top=7.4;camera.bottom=-7.4;camera.zoom=(w<900?Math.min(0.68,(w/h)*0.92):2.05);camera.updateProjectionMatrix()}
+ function size(){if(disposed)return;const w=stage.clientWidth,h=stage.clientHeight;if(!w||!h)return;renderer.setSize(w,h,false);if(composer){composer.setPixelRatio(renderer.getPixelRatio());composer.setSize(w,h)}const aspect=w/h;camera.left=-7.4*aspect;camera.right=7.4*aspect;camera.top=7.4;camera.bottom=-7.4;camera.zoom=(w<900?Math.min(0.68,(w/h)*0.92):2.05);camera.updateProjectionMatrix()}
  const ro=new ResizeObserver(size);ro.observe(stage);size();
  function frame(t){if(disposed)return;if(!stage.isConnected||document.querySelector(".walk-stage")!==stage){dispose();return}
  const delta=Math.min(.06,(t-(last||t))/1000);last=t;
@@ -271,9 +304,10 @@ export async function mountClinic3D(stage,getPosition){
  ring.position.x=patient.position.x;ring.position.z=patient.position.z;
  if(elapsed>=(journeyPoints.length-1)*1100){patientJourney=null;patient.position.copy(treatmentPosition);patient.rotation.y=0;stage.dispatchEvent(new Event("patient-seated"))}
  }else if(!suppressIdle()){patient.position.y=seatedPosition.y+Math.sin(t*.0017)*.012}
- ring.material.opacity=.7;if(focusPatient){camera.position.lerp(new T.Vector3(6,7,9),.09);focusTarget.lerp(new T.Vector3(-3.45,1,.65),.09);camera.lookAt(focusTarget);const u=Math.min(1,(t-focusStart)/1700);camera.zoom=(stage.clientWidth<900?Math.min(0.48,(stage.clientWidth/stage.clientHeight)*0.88):1.9)+(stage.clientWidth<900?0.08:1.0)*u*u*(3-2*u);camera.updateProjectionMatrix()}
- renderer.render(scene,camera);raf=requestAnimationFrame(frame)}
- function dispose(){if(disposed)return;disposed=true;cancelAnimationFrame(raf);ro.disconnect();scene.traverse(o=>{o.geometry?.dispose();if(o.material){const ms=Array.isArray(o.material)?o.material:[o.material];ms.forEach(m=>m.dispose())}});renderer.dispose();renderer.domElement.remove();if(active?.dispose===dispose)active=null}
+ ring.material.opacity=.55+.25*Math.sin(t*.003);if(focusPatient){camera.position.lerp(new T.Vector3(6,7,9),.09);focusTarget.lerp(new T.Vector3(-3.45,1,.65),.09);camera.lookAt(focusTarget);const u=Math.min(1,(t-focusStart)/1700);camera.zoom=(stage.clientWidth<900?Math.min(0.48,(stage.clientWidth/stage.clientHeight)*0.88):1.9)+(stage.clientWidth<900?0.08:1.0)*u*u*(3-2*u);camera.updateProjectionMatrix()}
+ if(composer)composer.render();else renderer.render(scene,camera);
+ raf=requestAnimationFrame(frame)}
+ function dispose(){if(disposed)return;disposed=true;cancelAnimationFrame(raf);ro.disconnect();scene.traverse(o=>{o.geometry?.dispose();if(o.material){const ms=Array.isArray(o.material)?o.material:[o.material];ms.forEach(m=>{m.map?.dispose();m.dispose()})}});composer?.dispose?.();gtao?.dispose?.();bloom?.dispose?.();renderer.dispose();renderer.domElement.remove();if(active?.dispose===dispose)active=null}
  active={dispose};stage.classList.add("three-ready");raf=requestAnimationFrame(frame);
  return dispose;
 }
