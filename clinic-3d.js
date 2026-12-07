@@ -12,15 +12,42 @@ export async function mountClinic3D(stage,getPosition){
  const renderer=new T.WebGLRenderer({antialias:true,alpha:false,powerPreference:"low-power"});
  renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.6));
  renderer.outputColorSpace=T.SRGBColorSpace;
- renderer.shadowMap.enabled=false;
+ /* v8 visual pass: filmic tone mapping, soft shadows and a studio reflection map. Camera/controls unchanged. */
+ renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.05;
+ const lowPower=(window.innerWidth||1000)<760;
+ renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;
  renderer.domElement.className="webgl-clinic";
  stage.insertBefore(renderer.domElement,stage.firstChild);
- const amb=new T.HemisphereLight(0xe8f1ef,0x22272b,2.3);scene.add(amb);
- const key=new T.DirectionalLight(0xffebd0,2.4);key.position.set(-5,13,7);scene.add(key);
- const materials={floor:0x313d40,wall:0x596366,ivory:0xe8e5db,metal:0x87989a,wood:0x9e9078,teal:0x76a39c,red:0xa24b52,skin:0xc6957d,dark:0x1a2428,glass:0x92b7ba};
- function mat(c){return new T.MeshStandardMaterial({color:c,roughness:.75,metalness:c===materials.metal ? 0.35 : 0})}
- function box(w,h,d,x,y,z,c){const o=new T.Mesh(new T.BoxGeometry(w,h,d),mat(c));o.position.set(x,y,z);scene.add(o);return o}
- function cylinder(r,h,x,y,z,c){const o=new T.Mesh(new T.CylinderGeometry(r,r,h,14),mat(c));o.position.set(x,y,z);scene.add(o);return o}
+ const amb=new T.HemisphereLight(0xeef4f1,0x2a2622,1.35);scene.add(amb);
+ const key=new T.DirectionalLight(0xffe6c8,2.6);key.position.set(-6,14,8);key.castShadow=true;
+ key.shadow.mapSize.set(lowPower?1024:2048,lowPower?1024:2048);
+ Object.assign(key.shadow.camera,{left:-11,right:11,top:9,bottom:-9,near:1,far:40});key.shadow.bias=-.0006;key.shadow.normalBias=.02;key.shadow.radius=4;
+ scene.add(key);
+ const fill=new T.DirectionalLight(0xbfe3ff,.55);fill.position.set(9,6,-6);scene.add(fill);
+ /* warm pool of light over the dental chair */
+ const chairLight=new T.PointLight(0xffe2b0,6,7,1.6);chairLight.position.set(2.1,2.1,-.6);scene.add(chairLight);
+ import("https://cdn.jsdelivr.net/npm/three@0.160.1/examples/jsm/environments/RoomEnvironment.js").then(({RoomEnvironment})=>{
+  if(!stage.isConnected)return;const pm=new T.PMREMGenerator(renderer);scene.environment=pm.fromScene(new RoomEnvironment(),.04).texture;scene.environmentIntensity=.45;pm.dispose();
+ }).catch(()=>{});
+ const materials={floor:0x3b4446,wall:0x6c7573,ivory:0xeeebe3,metal:0xa9b5b7,wood:0xa48a6a,teal:0x5f9d93,red:0xa24b52,skin:0xc6957d,dark:0x1a2428,glass:0x9cc6cc};
+ const GLOW=new Set([0xf4e7bc,0xf3dca9,0xdcece5,0x75a5a0,0xd4e9df,0xb5d6cb]);
+ const matCache=new Map();
+ function mat(c){
+  if(matCache.has(c))return matCache.get(c);
+  const metal=c===materials.metal||c===0x9eacaf||c===0x8b999a||c===0x687c7c,glass=c===materials.glass;
+  const m=new T.MeshStandardMaterial({color:c,roughness:metal?.28:glass?.08:c===materials.floor?.55:.62,metalness:metal?.85:glass?.1:0});
+  if(GLOW.has(c)){m.emissive=new T.Color(c);m.emissiveIntensity=c===0x75a5a0?.55:.9}
+  if(glass){m.transparent=true;m.opacity=.82}
+  matCache.set(c,m);return m;
+ }
+ /* soft rounded edges on furniture-sized blocks; thin trim and grout lines stay as plain boxes */
+ let RoundedBox=null;
+ try{({RoundedBoxGeometry:RoundedBox}=await import("https://cdn.jsdelivr.net/npm/three@0.160.1/examples/jsm/geometries/RoundedBoxGeometry.js"))}catch(e){}
+ if(!stage.isConnected)return;
+ function geo(w,h,d){const m=Math.min(w,h,d);return RoundedBox&&m>=.09?new RoundedBox(w,h,d,2,Math.min(.07,m*.18)):new T.BoxGeometry(w,h,d)}
+ function shade(o){o.castShadow=true;o.receiveShadow=true;return o}
+ function box(w,h,d,x,y,z,c){const o=shade(new T.Mesh(geo(w,h,d),mat(c)));o.position.set(x,y,z);scene.add(o);return o}
+ function cylinder(r,h,x,y,z,c){const o=shade(new T.Mesh(new T.CylinderGeometry(r,r,h,24),mat(c)));o.position.set(x,y,z);scene.add(o);return o}
  box(16,.25,11,0,-.18,0,materials.floor);
  // Expanded east-side radiology suite (visual room, imaging workflow comes later).
  box(3.1,.25,3.1,6.4,-.17,-3.0,materials.floor);
@@ -106,6 +133,17 @@ export async function mountClinic3D(stage,getPosition){
  cylinder(.27,.045,-2.05,1.53,-4.28,porcelain);
  box(.25,.4,.14,-1.65,.92,-4.18,porcelain);
  box(.18,.055,.14,-1.65,.69,-4.1,materials.metal);
+ // v8 details: daylight window, framed anatomy chart, waiting rug, ceiling downlights.
+ box(.1,1.15,2.5,-6.37,1.12,.35,0x2b3539);
+ const daylight=new T.Mesh(new T.PlaneGeometry(2.3,.98),new T.MeshStandardMaterial({color:0xcfe8f2,emissive:0xa9d4e6,emissiveIntensity:.85,roughness:.2}));
+ daylight.rotation.y=Math.PI/2;daylight.position.set(-6.31,1.12,.35);scene.add(daylight);
+ box(.06,.05,2.5,-6.3,1.12,.35,0x2b3539);box(.06,1.1,.05,-6.3,1.12,.35,0x2b3539);
+ const sun=new T.SpotLight(0xd9f0ff,7,9,.75,.8,1.4);sun.position.set(-6.1,1.7,.35);sun.target.position.set(-3.5,0,.6);scene.add(sun,sun.target);
+ box(1.05,.78,.05,-.25,1.2,-4.33,0x2b3539);
+ box(.92,.65,.02,-.25,1.2,-4.3,0xf2efe6);
+ for(let i=0;i<4;i++){const t=new T.Mesh(new T.CapsuleGeometry(.055,.16,4,8),mat(0xdedad0));t.position.set(-.58+i*.22,1.24,-4.28);scene.add(t);const r=new T.Mesh(new T.ConeGeometry(.04,.18,8),mat(0xd2b48c));r.position.set(-.58+i*.22,1.07,-4.28);r.rotation.z=Math.PI;scene.add(r)}
+ box(.7,.03,.02,-.25,1.46,-4.29,materials.teal);
+ box(3.4,.035,2.2,-4.2,-.035,2.05,0x56706c);
  // character rig
  function character(shirt,px,pz){
  const g=new T.Group();
@@ -116,6 +154,20 @@ export async function mountClinic3D(stage,getPosition){
  g.position.set(px,0,pz);scene.add(g);return g;
  }
  const doctor=character(materials.teal,-3.4,2.4);
+ /* Doctor dressed in a white coat over teal scrubs, with arms and a stethoscope; same footprint as before. */
+ (function dressDoctor(g){
+  const coat=new T.MeshStandardMaterial({color:0xf4f6f3,roughness:.7});
+  const body=g.children[0];body.material=coat;
+  body.geometry.dispose();body.geometry=new T.CylinderGeometry(.3,.38,.9,20);body.position.y=.72;
+  const collar=new T.Mesh(new T.CylinderGeometry(.17,.27,.12,20),mat(materials.teal));collar.position.y=1.17;g.add(collar);
+  for(const dx of [-.37,.37]){
+   const sleeve=shade(new T.Mesh(new T.CapsuleGeometry(.09,.44,5,10),coat));sleeve.position.set(dx,.83,0);sleeve.rotation.z=dx>0?-.12:.12;g.add(sleeve);
+   const hand=shade(new T.Mesh(new T.SphereGeometry(.085,12,10),mat(materials.skin)));hand.position.set(dx*1.1,.5,0);g.add(hand);
+  }
+  const steth=new T.Mesh(new T.TorusGeometry(.17,.016,8,24,Math.PI*1.25),mat(0x22313a));steth.position.set(0,1.05,.2);steth.rotation.set(.35,0,Math.PI*1.12);g.add(steth);
+  const badge=new T.Mesh(new T.BoxGeometry(.1,.07,.01),mat(materials.teal));badge.position.set(.15,.98,.31);g.add(badge);
+  g.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true}});
+ })(doctor);
  const patient=character(materials.red,-3.45,.65);
  // Optional imported patient asset: retain procedural patient if the files are not uploaded yet.
  // Rig and materials are preserved; movement is controlled by the existing patient group.
@@ -137,6 +189,7 @@ export async function mountClinic3D(stage,getPosition){
    const wrapper=new T.Group();
    wrapper.scale.setScalar(factor);
    wrapper.add(model);
+   model.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true}});
    patient.children.forEach(o=>o.visible=false);
    patient.add(wrapper);
    import("./patient-animation.js?v=2").then(m=>{if(stage.isConnected)patientAnimator=m.createPatientAnimator(model)});
@@ -196,6 +249,8 @@ export async function mountClinic3D(stage,getPosition){
  // patient ring
  const ring=new T.Mesh(new T.RingGeometry(.44,.53,32),new T.MeshBasicMaterial({color:0xc8ad7c,side:T.DoubleSide}));
  ring.rotation.x=-Math.PI/2;ring.position.set(-3.45,.025,.65);scene.add(ring);
+ /* every solid object casts and receives soft shadows; flat decals and the ring do not */
+ scene.traverse(o=>{if(o.isMesh&&o!==ring&&!o.material.isMeshBasicMaterial){o.castShadow=true;o.receiveShadow=true}});
  let disposed=false,raf=0,last=0;
  function suppressIdle(){return patient.position.x>0}
  function size(){if(disposed)return;const w=stage.clientWidth,h=stage.clientHeight;if(!w||!h)return;renderer.setSize(w,h,false);const aspect=w/h;camera.left=-7.4*aspect;camera.right=7.4*aspect;camera.top=7.4;camera.bottom=-7.4;camera.zoom=(w<900?Math.min(0.68,(w/h)*0.92):2.05);camera.updateProjectionMatrix()}
