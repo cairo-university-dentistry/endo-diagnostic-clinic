@@ -356,6 +356,25 @@ window.adStep=function(d){
  const cur=target!==null?target:(Number(s.goldSlide)||0),total=SCENES.length;
  adGo(d>0&&cur>=total-1?0:cur+d);
 };
+/* Context link: opening Academic Mode from inside a case jumps to the scene for the student's current step.
+   From the home page (or anywhere else) it resumes at the last scene, as before. */
+const EXAM_TOOL_SCENE={"Visual":"visual","Percussion":"percussion-palpation","Palpation":"percussion-palpation","Cold Test":"thermal-response","EPT":"ept"};
+function contextScene(){
+ switch(s.page){
+  case "clinic":return "personal";
+  case "history":return "present-illness";
+  case "exam":return EXAM_TOOL_SCENE[s.tool]||"visual";
+  case "preexam":return "thermal-response"; /* diagnosis page */
+ }
+ return null;
+}
+const baseGold=window.gold;
+window.gold=function(from){
+ const i=SCENES.findIndex(sc=>sc.id===contextScene());
+ if(i>=0)s.goldSlide=i;
+ return baseGold(from);
+};
+
 document.addEventListener("keydown",e=>{
  if(s.page!=="gold"||!document.getElementById("ad-deck"))return;
  if(e.key==="ArrowRight"){e.preventDefault();adStep(1)}else if(e.key==="ArrowLeft"){e.preventDefault();adStep(-1)}
