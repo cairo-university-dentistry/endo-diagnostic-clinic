@@ -1,9 +1,16 @@
 /* v1.4 — Anatomical mesh-level tooth isolation and FDI mapping (CC BY 4.0). */
 let activeDispose=null;
 let activeInstrument=null;
+let cariesMeshes=[];
 export function performInstrument(tool,fdi){if(activeInstrument)activeInstrument(tool,fdi)}
+/* Show the case lesion once the student has inspected that tooth visually. */
+export function revealCaries(){
+ window.ENDO_CARIES_REVEALED=true;
+ cariesMeshes.forEach(m=>{[m.userData.baseMaterial,m.material].forEach(mat=>{if(mat&&!mat.vertexColors){mat.vertexColors=true;mat.needsUpdate=true}})});
+}
 export async function mountExam3D(host,onSelect){
  if(!host)return;
+ cariesMeshes=[];
  const T=await import("https://cdn.jsdelivr.net/npm/three@0.160.1/build/three.module.js");
  const {GLTFLoader}=await import("https://cdn.jsdelivr.net/npm/three@0.160.1/examples/jsm/loaders/GLTFLoader.js");
  if(!host.isConnected)return;
@@ -126,8 +133,7 @@ export async function mountExam3D(host,onSelect){
  }
  renderer.render(scene,camera);raf=requestAnimationFrame(frame)}
  function dispose(){if(dead)return;dead=true;cancelAnimationFrame(raf);ro.disconnect();renderer.dispose();renderer.domElement.remove();status.remove();if(activeInstrument){activeInstrument=null}instrument.traverse(o=>{if(o.geometry)o.geometry.dispose()});arches.upper.traverse(o=>{if(o.userData?.cariesOverlay){o.geometry.dispose();o.material.dispose()}});teeth.forEach(t=>t.traverse(o=>{if(o.isMesh&&o.material!==o.userData.baseMaterial)o.material.dispose()}));if(activeDispose===dispose)activeDispose=null}
- activeDispose=dispose;frame();
- try{
+ activeDispose=dispose;frame(); try{
   const gltf=await new GLTFLoader().loadAsync("./permanent-dentition-mobile.glb");
   if(dead)return dispose;
   const mandible=gltf.scene.getObjectByName("Mandible_group1");
@@ -170,7 +176,8 @@ export async function mountExam3D(host,onSelect){
     tooth.userData={fdi:quadrant*10+number,arch:g.arch};
     tooth.traverse(o=>{if(o.isMesh){o.material=o.material.clone();o.userData.baseMaterial=o.material}});
     g.target.add(tooth);teeth.push(tooth);
-    if(window.ENDO_CASE_HAS_CARIES!==false&&tooth.userData.fdi===Number(window.ENDO_ACTIVE_CASE_TOOTH||26)){
+    const lesion=window.ENDO_CASE_LESION;
+    if((lesion==="deep"||lesion==="small")&&tooth.userData.fdi===Number(window.ENDO_ACTIVE_CASE_TOOTH||26)){
       // Non-destructive per-vertex staining of the existing anatomical surface.
       tooth.updateMatrixWorld(true);
       const bounds=new T.Box3().setFromObject(tooth);
@@ -189,26 +196,32 @@ export async function mountExam3D(host,onSelect){
           position.fromBufferAttribute(vertices,v).applyMatrix4(mesh.matrixWorld);
           const x=(position.x-centerPoint.x)/minSpan;
           const z=(position.z-centerPoint.z)/minSpan;
-          const depth=(position.y-bounds.min.y)/Math.max(dims.y,.001);
+          // Depth from the biting surface: upper crowns point down (min y), lower crowns point up (max y).
+          const depth=(tooth.userData.arch==="upper"?position.y-bounds.min.y:bounds.max.y-position.y)/Math.max(dims.y,.001);
           const fissure=Math.abs(z-.13*Math.sin(x*12))*.9+Math.abs(x)*.25;
           const branch=Math.abs(x+.10*Math.sin(z*15))*.9+Math.abs(z)*.45;
           const irregular=.018*Math.sin(x*43+z*27)+.012*Math.cos(z*51-x*17);
           const track=Math.min(fissure,branch);
           const edge=T.MathUtils.smoothstep(track+irregular,.035,.17);
           const crown=1-T.MathUtils.smoothstep(depth,.13,.26);
-          const stain=Math.max(0,Math.min(1,(1-edge)*crown*.82));
-          const warmth=.74*stain;
-          colors[v*3]=1-.67*stain;
-          colors[v*3+1]=1-.83*warmth;
-          colors[v*3+2]=1-.9*stain;
+          // A small lesion stays a localized spot near the central fossa; a deep one spreads along the fissures.
+          const spot=lesion==="small"?1-T.MathUtils.smoothstep(Math.hypot(x,z),.12,.24):1;
+          const stain=Math.max(0,Math.min(1,(1-edge)*crown*spot*(lesion==="small"?.7:.85)));
+          // Brown carious discoloration, darker toward the core of a deep lesion.
+          const core=lesion==="deep"?stain*(1-T.MathUtils.smoothstep(Math.hypot(x,z),.05,.2)):0;
+          colors[v*3]=1-.5*stain-.3*core;
+          colors[v*3+1]=1-.68*stain-.22*core;
+          colors[v*3+2]=1-.8*stain-.12*core;
           if(stain>.03)changed=true;
         }
         if(changed){
           mesh.geometry.setAttribute("color",new T.BufferAttribute(colors,3));
           mesh.material=mesh.material.clone();
-          mesh.material.vertexColors=true;
+          // Hidden until the student performs a Visual test on this tooth.
+          mesh.material.vertexColors=!!window.ENDO_CARIES_REVEALED;
           mesh.material.needsUpdate=true;
           mesh.userData.baseMaterial=mesh.material;
+          cariesMeshes.push(mesh);
         }
       });
     }
