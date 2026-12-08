@@ -292,26 +292,40 @@ export async function mountClinic3D(stage,getPosition){
     if(dress){const one=m=>{const n=m.clone();const t=doctorTexture(m.map);if(t)n.map=t;return n};o.material=Array.isArray(o.material)?o.material.map(one):one(o.material)}});
    holder.children.forEach(o=>o.visible=false);
    holder.add(wrapper);
-   import("./patient-animation.js?v=2").then(m=>{if(stage.isConnected)done(m.createPatientAnimator(model))});
-  },undefined,()=>console.info("ENDO: using the simple figures until the human model assets are available"));
+   import("./patient-animation.js?v=7").then(m=>{if(!stage.isConnected)return;const a=m.createPatientAnimator(model);done(a);
+    const rest=holder===patient?{reclined:!!(s.patientSeated&&!s.patientTransfer)}:{};for(let i=0;i<40;i++)a.pose({...rest,dt:.016});   // settle out of the T-pose before showing
+    humanReady()}).catch(humanReady);
+  },undefined,()=>{console.info("ENDO: human model unavailable, using the simple figures");humanReady()});
  }
+ /* the people stay hidden behind a short "preparing" card until both human models are posed, so the old block figures never flash */
+ doctor.visible=patient.visible=false;
+ const prep=document.createElement("div");prep.className="walk-prep";prep.textContent="PREPARING THE CLINIC…";
+ prep.style.cssText="position:absolute;inset:0;z-index:6;display:grid;place-items:center;background:radial-gradient(ellipse at 55% 35%,#394a4b,#111719 72%);color:#d9c69e;font-size:12px;letter-spacing:.2em;transition:opacity .45s;pointer-events:none";
+ stage.appendChild(prep);
+ let humansPending=2;
+ function humanReady(){if(--humansPending>0)return;humansPending=0;doctor.visible=patient.visible=true;prep.style.opacity="0";setTimeout(()=>prep.remove(),500)}
+ setTimeout(()=>{if(humansPending>0){humansPending=1;humanReady()}},12000);   // never block the game on a slow connection
  import(JSM+"loaders/GLTFLoader.js").then(({GLTFLoader})=>{
   if(!stage.isConnected)return;
   const loader=new GLTFLoader();
   loadHuman(loader,patient,1.72,false,a=>patientAnimator=a);
   loadHuman(loader,doctor,1.76,true,a=>doctorAnimator=a);
- }).catch(()=>{});
+ }).catch(()=>{humansPending=1;humanReady()});
  const seatedPosition=new T.Vector3(-3.45,0,.65);
- /* the rig's hip bone sits .95 above its origin, so this puts the hips on the 72 % chair's cushion (top ≈ .67) against the backrest */
- const treatmentPosition=new T.Vector3(2.1,-.2,.42);
+ /* where the patient's hips rest on the 72 % chair: on the cushion (top ≈ .67), just in front of the backrest hinge */
+ const treatmentPosition=new T.Vector3(2.1,.75,.42);
+ /* lying back in the chair: the body is tilted back about the hips to follow the backrest, legs out along the leg rest */
+ const RECLINE=.8,HIP=.95;
+ function seatOnChair(){patient.rotation.set(-RECLINE,0,0);patient.position.set(treatmentPosition.x,treatmentPosition.y-HIP*Math.cos(RECLINE),treatmentPosition.z+HIP*Math.sin(RECLINE))}
  patient.position.copy(seatedPosition); patient.rotation.y=Math.PI;
+ if(s.patientSeated&&!s.patientTransfer)seatOnChair();   // re-opening the clinic later: the patient is already in the chair
  let patientJourney=null;
  const journeyPoints=[new T.Vector3(-3.45,0,2.95),new T.Vector3(-2.15,0,.65),new T.Vector3(-2.15,0,3.5),new T.Vector3(.85,0,3.5),new T.Vector3(3.65,0,3.5),new T.Vector3(3.65,0,.35),new T.Vector3(3.15,0,-.45),new T.Vector3(treatmentPosition.x,0,treatmentPosition.z)];   // walks on the floor; settles onto the seat when the walk ends
  /* phones: the camera keeps the approved angle but moves closer and follows the doctor (desktop is unchanged) */
  const isMobile=()=>stage.clientWidth<760;
  const CAM_OFF=new T.Vector3(13,17,19),camTarget=new T.Vector3(),snapR=new T.Vector3(),snapU=new T.Vector3(),snapF=new T.Vector3(),snapP=new T.Vector3();let camInit=false;
  const mobileZoom=()=>(14.8*stage.clientWidth/stage.clientHeight)/5.2;   // about 5.2 m of the room across the screen
- const beginJourney=()=>{patientJourney={start:performance.now()};focusPatient=false;if(isMobile())return;camera.zoom=(stage.clientWidth<900?Math.min(0.68,(stage.clientWidth/stage.clientHeight)*0.92):2.05);camera.position.set(13,17,19);focusTarget.set(0,0,0);camera.lookAt(focusTarget);camera.updateProjectionMatrix()};
+ const beginJourney=()=>{patientJourney={start:performance.now()};focusPatient=false;patient.rotation.set(0,0,0);if(isMobile())return;camera.zoom=(stage.clientWidth<900?Math.min(0.68,(stage.clientWidth/stage.clientHeight)*0.92):2.05);camera.position.set(13,17,19);focusTarget.set(0,0,0);camera.lookAt(focusTarget);camera.updateProjectionMatrix()};
  stage.addEventListener("patient-to-chair",beginJourney);
  // Complete-body stand-in patient arms (used only if the imported model is unavailable).
  for(const dx of [-.36,.36]){
@@ -358,7 +372,7 @@ export async function mountClinic3D(stage,getPosition){
  const ro=new ResizeObserver(size);ro.observe(stage);size();
  function frame(t){if(disposed)return;if(!stage.isConnected||document.querySelector(".walk-stage")!==stage){dispose();return}
  const delta=Math.min(.06,(t-(last||t))/1000);last=t;
- patientAnimator?.pose({walking:!!patientJourney,seated:!patientJourney&&s.patientSeated,pain:false,dt:delta});
+ patientAnimator?.pose({walking:!!patientJourney,reclined:!patientJourney&&s.patientSeated,pain:false,dt:delta});
  const p=getPosition();let docMoving=false;if(p){const tx=(p.x/100-.5)*12.2,tz=(p.y/100-.5)*8.2;doctor.position.x+=(tx-doctor.position.x)*.25;doctor.position.z+=(tz-doctor.position.z)*.25;if(Math.abs(tx-doctor.position.x)+Math.abs(tz-doctor.position.z)>.04){docMoving=true;doctor.rotation.y=Math.atan2(tx-doctor.position.x,tz-doctor.position.z)}}
  docWalk=docMoving?.35:Math.max(0,docWalk-delta);   // keep the stride going between joystick steps
  doctorAnimator?.pose({walking:docWalk>0,dt:delta});
@@ -372,7 +386,7 @@ export async function mountClinic3D(stage,getPosition){
  patient.rotation.y=Math.atan2(direction.x,direction.z);
  if(segment<journeyPoints.length-2)patient.position.y+=Math.abs(Math.sin(elapsed*.012))*.025;
  ring.position.x=patient.position.x;ring.position.z=patient.position.z;
- if(elapsed>=(journeyPoints.length-1)*1100){patientJourney=null;patient.position.copy(treatmentPosition);patient.rotation.y=0;stage.dispatchEvent(new Event("patient-seated"))}
+ if(elapsed>=(journeyPoints.length-1)*1100){patientJourney=null;seatOnChair();stage.dispatchEvent(new Event("patient-seated"))}
  }else if(!suppressIdle()){patient.position.y=seatedPosition.y+Math.sin(t*.0017)*.012}
  ring.material.opacity=.55+.25*Math.sin(t*.003);
  const showMarker=!patientJourney&&!focusPatient&&!s.patientTransfer&&!(p&&nearPatient(p));

@@ -17,14 +17,16 @@ export function createPatientAnimator(model){
   armRest[k]=delta.multiply(base[k].clone());
  }
  let phase=0;
- function pose({walking=false,seated=false,pain=false,severe=false,talking=false,dt=.016}={}){
+ function pose({walking=false,seated=false,reclined=false,pain=false,severe=false,talking=false,dt=.016}={}){
+  /* reclined = lying back in the dental chair: the caller tilts the whole body back, so the hips flex less and the knees stay nearly straight along the leg rest */
+  if(reclined){seated=false;walking=false}
   phase+=Math.min(.06,dt)*(walking?8:talking?2.2:1);
   const stride=walking?Math.sin(phase):0;
   const movement={
    leftarm:[walking?stride*.22:severe?-.24:pain?-.09:0,0,severe?-.13:0],rightarm:[walking?-stride*.22:severe?-.24:pain?-.09:0,0,severe?.13:0],
    leftforearm:[-.14,0,0],rightforearm:[-.14,0,0],
-   leftupleg:[seated?-1.1:stride*.44,0,0],rightupleg:[seated?-1.1:-stride*.44,0,0],
-   leftleg:[seated?1.05:Math.max(0,-stride)*.4,0,0],rightleg:[seated?1.05:Math.max(0,stride)*.4,0,0],
+   leftupleg:[reclined?.72:seated?-1.1:stride*.44,0,0],rightupleg:[reclined?.72:seated?-1.1:-stride*.44,0,0],   // in this rig +x swings the thigh forward
+   leftleg:[reclined?-.35:seated?1.05:Math.max(0,-stride)*.4,0,0],rightleg:[reclined?-.35:seated?1.05:Math.max(0,stride)*.4,0,0],
    spine1:[severe?-.16:seated?-.12:0,0,severe?Math.sin(phase*2)*.035:0],spine2:[severe?-.22:pain?-.09:seated?-.07:0,0,0],
    neck:[severe?-.14:pain?-.05:0,0,0],head:[severe?-.2:pain?-.065:talking?Math.sin(phase*2)*.035:0,Math.sin(phase*.35)*.025,severe?.12:pain?.035:0]
   };
