@@ -132,7 +132,7 @@ export async function mountClinic3D(stage,getPosition){
  pot(-5.55,.96,-2.55,.12,.5);
  /* clinic sign on the back wall */
  box(2.2,.56,.06,-4.1,1.55,-4.33,M(C.cap,{r:.5}),.03);
- const signFace=new T.Mesh(new T.PlaneGeometry(2.1,.5),new T.MeshStandardMaterial({map:sign,roughness:.5,emissive:0xffffff,emissiveMap:sign,emissiveIntensity:.25}));signFace.position.set(-4.1,1.55,-4.295);scene.add(signFace);
+ const signFace=new T.Mesh(new T.PlaneGeometry(2.1,.5),new T.MeshStandardMaterial({map:sign,roughness:.5,emissive:0xffffff,emissiveMap:sign,emissiveIntensity:.25}));signFace.position.set(-4.1,1.55,-4.288);scene.add(signFace);
 
  /* ---------- waiting area (seats at -4.9 / -3.45, 1.65) ---------- */
  const sofa=M(C.mint,{r:.75}),sofaDeep=M(C.mintDeep,{r:.75});
@@ -161,8 +161,8 @@ export async function mountClinic3D(stage,getPosition){
  pot(-1.55,-.05,4.08,.26,.34);   // nudged forward to clear the carpet runner
  /* water cooler */
  box(.4,.95,.4,-5.95,.43,-.9,M(C.ivory,{r:.4}),.06);cyl(.15,.15,.42,-5.95,1.12,-.9,M(0x9fd6ea,{op:.6,r:.05}),24);
- /* wall art */
- for(const [x,c] of [[-5.55,0xe8b65f],[-4.95,C.mintDeep]]){box(.5,.62,.04,x,1.55,-4.32,M(0xf6f2ea,{r:.5}),.01);box(.38,.5,.01,x,1.55,-4.3,M(c,{r:.8}),.005)}
+ /* wall art: two small prints left of the clinic sign (sign spans x -5.2 … -3.0); they used to overlap the sign at the same depth and the green one flickered through it */
+ for(const [x,c] of [[-6.0,0xe8b65f],[-5.5,C.mintDeep]]){box(.42,.62,.04,x,1.55,-4.32,M(0xf6f2ea,{r:.5}),.01);box(.32,.5,.01,x,1.55,-4.3,M(c,{r:.8}),.005)}
 
  /* ---------- partition (x -1.1, z -4.2…0.8): oak base, frosted glass ---------- */
  box(.16,.62,5,-1.1,.26,-1.7,M(C.wood,{r:.5}),.04);
