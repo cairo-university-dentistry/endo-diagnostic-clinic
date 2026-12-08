@@ -24,26 +24,30 @@ function setupWalk(){
  const obstacles=[
  [-4.1,-2.5,3.4,1.0],[-4.9,1.65,1.1,1.0],[-3.45,1.65,1.1,1.0],
  [5.45,-2.1,1.2,2.7],[2.1,.68,1.1,2.7],[.05,1.7,1.3,.75],
- [.1,-2.7,.3,.35],[-1.1,-1.7,.14,5.0]
+ [.1,-2.7,.3,.35],[-1.1,-1.7,.14,5.0],
+ [6.6,-2.95,2.6,3.2],              // radiology alcove (x-ray unit, cabinet, lead glass)
+ [-1.55,4.08,.55,.55],[-5.75,3.4,.7,.7]   // floor plants near the front edge
  ];
  const radius=.30;
+ /* the walkable area reaches the gold edge of the clinic floor (right x 8.0, front z 4.55); the left and back stop at the walls */
  function clear(px,py){
  const wx=(px/100-.5)*12.2,wz=(py/100-.5)*8.2;
- if(wx< -6.1+radius||wx>6.1-radius||wz< -4.1+radius||wz>4.1-radius)return false;
+ if(wx< -6.36+radius||wx>8.0-radius||wz< -4.36+radius||wz>4.55-radius)return false;
  return !obstacles.some(([ox,oz,w,d])=>Math.abs(wx-ox)<w/2+radius&&Math.abs(wz-oz)<d/2+radius);
  }
  // Resolve axes independently so the doctor slides along furniture rather than sticking.
  function move(dx,dy){
  if(s.page!=="clinic")return;
  const length=Math.hypot(dx,dy);if(length>1){dx/=length;dy/=length}
- const nx=Math.max(0,Math.min(100,x+dx*3)),ny=Math.max(0,Math.min(100,y+dy*3));
- if(clear(nx,y))x=nx;
- if(clear(x,ny))y=ny;
+ const nx=Math.max(-5,Math.min(120,x+dx*3)),ny=Math.max(-5,Math.min(110,y+dy*3));   // percent may pass 100: the floor runs past the old walk box
+ /* if a full step is blocked, take the largest part of it that fits, so the doctor can walk right up to walls and edges */
+ for(const f of [1,.66,.33,.15])if(clear(x+(nx-x)*f,y)){x+=(nx-x)*f;break}
+ for(const f of [1,.66,.33,.15])if(clear(x,y+(ny-y)*f)){y+=(ny-y)*f;break}
  draw();
  }
  if(!clear(x,y)){x=37;y=82}draw();
  if(s.patientTransfer){talk.hidden=true;status.textContent="Patient is walking to the dental chair…";}if(s.patientSeated){talk.hidden=!nearChair();talk.textContent="Ask Patient Before Examination →"}talk.onclick=()=>{if(s.patientSeated){if(!nearChair()){toast("Approach the patient at the dental chair first.");return}s.patientSeated=false;save();go("preexam");return}if(talk.disabled)return;s.patientIntro=true;save();talk.disabled=true;talk.textContent="Meeting Patient…";document.querySelector(".walk-stage")?.dispatchEvent(new Event("patient-focus"));window.setTimeout(()=>{if(s.page==="clinic")go("history")},1900)};
- import("./clinic-3d.js?v=mobile-game-v7").then(async m=>{await m.mountClinic3D(document.querySelector(".walk-stage"),()=>({x,y}));if(s.patientTransfer){const stage=document.querySelector(".walk-stage");stage?.addEventListener("patient-seated",()=>{if(s.page!=="clinic")return;s.patientTransfer=false;s.patientSeated=true;save();talk.hidden=!nearChair();talk.disabled=false;talk.textContent="Ask Patient Before Examination →";status.textContent="Patient seated · Walk to the dental chair to speak before examination"},{once:true});stage?.dispatchEvent(new Event("patient-to-chair"))}}).catch(e=>console.warn("3D fallback",e));
+ import("./clinic-3d.js?v=clinic-edge-v1").then(async m=>{await m.mountClinic3D(document.querySelector(".walk-stage"),()=>({x,y}));if(s.patientTransfer){const stage=document.querySelector(".walk-stage");stage?.addEventListener("patient-seated",()=>{if(s.page!=="clinic")return;s.patientTransfer=false;s.patientSeated=true;save();talk.hidden=!nearChair();talk.disabled=false;talk.textContent="Ask Patient Before Examination →";status.textContent="Patient seated · Walk to the dental chair to speak before examination"},{once:true});stage?.dispatchEvent(new Event("patient-to-chair"))}}).catch(e=>console.warn("3D fallback",e));
  document.querySelectorAll("[data-dir]").forEach(b=>b.onclick=()=>{const d=b.dataset.dir;move(d==="left"?-1:d==="right"?1:0,d==="up"?-1:d==="down"?1:0)});
  const pad=document.querySelector("#walk-joystick"),stick=document.querySelector("#walk-stick");
  if(pad&&stick){

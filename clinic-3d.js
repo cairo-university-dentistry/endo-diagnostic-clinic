@@ -84,7 +84,20 @@ export async function mountClinic3D(stage,getPosition){
  if(lowPower){plinth.visible=plinthTrim.visible=false;shadowCatcher.visible=false;
   /* same white tiles as the operatory, same tile size, and the grid lined up with the operatory floor so it reads as one floor */
   const tw=8.905/4.5,td=9.1/4,outer=tiles.clone();outer.repeat.set(56/tw,56/td);outer.offset.set((.905-28)/tw,(4.55-28)/td);outer.needsUpdate=true;
-  const ground=new T.Mesh(new T.PlaneGeometry(56,56),M(0xffffff,{r:.55,map:outer}));ground.rotation.x=-Math.PI/2;ground.position.y=-.075;ground.receiveShadow=true;scene.add(ground)}
+  const ground=new T.Mesh(new T.PlaneGeometry(56,56),M(0xffffff,{r:.55,map:outer}));ground.rotation.x=-Math.PI/2;ground.position.y=-.075;ground.receiveShadow=true;scene.add(ground);
+  /* where the clinic ends: the floor outside fades into darkness, like a spotlight on the clinic */
+  const FX0=-7.355,FX1=8.0,FZ0=-4.55,FZ1=4.55,BW=.3;   // clinic floor rectangle and border width
+  const vig=canvasTex(512,512,(g,w,h)=>{const img=g.createImageData(w,h),px=img.data;
+   for(let j=0;j<h;j++)for(let i=0;i<w;i++){const x=(i+.5)/w*56-28,z=(j+.5)/h*56-28;
+    const dx=Math.max(FX0-BW-x,0,x-FX1-BW),dz=Math.max(FZ0-BW-z,0,z-FZ1-BW),d=Math.hypot(dx,dz),k=Math.min(1,d/3.2);
+    const a=d<=0?0:.45+.5*k*k*(3-2*k);const o=(j*w+i)*4;px[o]=15;px[o+1]=22;px[o+2]=25;px[o+3]=Math.round(a*255)}
+   g.putImageData(img,0,0)});
+  vig.wrapS=vig.wrapT=T.ClampToEdgeWrapping;
+  const shade=new T.Mesh(new T.PlaneGeometry(56,56),new T.MeshBasicMaterial({map:vig,transparent:true,depthWrite:false}));shade.rotation.x=-Math.PI/2;shade.position.y=-.064;scene.add(shade);
+  /* a teal curb with a gold inlay all round the clinic floor (same colours as the carpet) */
+  const curbM=M(0x2f5f57,{r:.6}),goldM=M(C.brass,{r:.3,m:.8,e:.35,ec:0xc9a46a});
+  for(const [w,d,x,z] of [[FX1-FX0+2*BW,BW,(FX0+FX1)/2,FZ1+BW/2],[FX1-FX0+2*BW,BW,(FX0+FX1)/2,FZ0-BW/2],[BW,FZ1-FZ0,FX1+BW/2,0],[BW,FZ1-FZ0,FX0-BW/2,0]])box(w,.06,d,x,-.05,z,curbM,.01);
+  for(const [w,d,x,z] of [[FX1-FX0+.06,.06,(FX0+FX1)/2,FZ1+.03],[.06,FZ1-FZ0+.06,FX1+.03,0]])box(w,.066,d,x,-.05,z,goldM,.005)}
  /* carpet runner from the waiting area to the foot of the dental chair, with woven chevrons pointing the way */
  {const runnerTex=len=>{const t=canvasTex(512,128,(g,w,h)=>{g.fillStyle="#4f8d82";g.fillRect(0,0,w,h);
     for(let i=0;i<2600;i++){g.fillStyle=`rgba(${rnd()<.5?0:255},${rnd()<.5?40:255},40,${.03+rnd()*.04})`;g.fillRect(rnd()*w,rnd()*h,2,1)}
@@ -355,6 +368,19 @@ export async function mountClinic3D(stage,getPosition){
   for(let i=0;i<3;i++){const m=new T.Mesh(geo,new T.MeshBasicMaterial({color:0xf2b544,toneMapped:false,transparent:true,depthWrite:false}));m.position.z=.62+i*.3;m.renderOrder=5;marker.add(m)}
   const halo=new T.Mesh(new T.RingGeometry(.4,.52,48),new T.MeshBasicMaterial({color:0xf2b544,toneMapped:false,transparent:true,opacity:.9,depthWrite:false}));halo.rotation.x=-Math.PI/2;halo.renderOrder=5;marker.add(halo)}
  scene.add(marker);
+ /* edge glow: a soft gold light rises from the clinic edge when the doctor walks up to it (front and right edges are open) */
+ const glowTex=canvasTex(256,64,(g,w,h)=>{const v=g.createLinearGradient(0,h,0,0);v.addColorStop(0,"rgba(255,214,140,1)");v.addColorStop(.25,"rgba(242,181,68,.55)");v.addColorStop(1,"rgba(242,181,68,0)");g.fillStyle=v;g.fillRect(0,0,w,h);
+  g.globalCompositeOperation="destination-in";const u=g.createLinearGradient(0,0,w,0);u.addColorStop(0,"rgba(0,0,0,0)");u.addColorStop(.3,"#000");u.addColorStop(.7,"#000");u.addColorStop(1,"rgba(0,0,0,0)");g.fillStyle=u;g.fillRect(0,0,w,h)});
+ glowTex.wrapS=glowTex.wrapT=T.ClampToEdgeWrapping;
+ /* lies flat on the floor just outside the edge (bright at the edge, fading outward), so it never covers the doctor */
+ const mkGlow=()=>{const g=new T.PlaneGeometry(2.6,.7);g.rotateX(Math.PI/2);g.translate(0,0,.35);   // bright texture row at the edge (z 0), fading outward to local +z
+  const m=new T.Mesh(g,new T.MeshBasicMaterial({map:glowTex,color:0xffc65a,transparent:true,opacity:0,depthWrite:false,side:T.DoubleSide,toneMapped:false}));m.renderOrder=6;m.visible=false;scene.add(m);return m};
+ const glowFront=mkGlow(),glowRight=mkGlow();glowRight.rotation.y=Math.PI/2;
+ const EDGE_FRONT=4.55,EDGE_RIGHT=8.0;
+ function edgeGlow(){const near=(gap)=>Math.max(0,Math.min(1,1-(gap-.36)/.5));   // full when the doctor touches the edge, gone half a metre away
+  const f=near(EDGE_FRONT-doctor.position.z),r=near(EDGE_RIGHT-doctor.position.x);
+  glowFront.visible=f>0;glowFront.material.opacity=f;glowFront.position.set(Math.min(EDGE_RIGHT-1.1,doctor.position.x),-.012,EDGE_FRONT);
+  glowRight.visible=r>0;glowRight.material.opacity=r;glowRight.position.set(EDGE_RIGHT,-.012,Math.min(EDGE_FRONT-1.1,doctor.position.z))}
  /* screen-edge pointer when the patient is outside the (mobile follow) view */
  const pointer=document.createElement("div");pointer.className="walk-pointer";pointer.innerHTML='<span class="walk-pointer-arrow">➤</span>';stage.appendChild(pointer);
  const pointerArrow=pointer.firstChild;
@@ -401,6 +427,7 @@ export async function mountClinic3D(stage,getPosition){
  ring.material.opacity=.55+.25*Math.sin(t*.003);
  const showMarker=!patientJourney&&!focusPatient&&!s.patientTransfer&&!(p&&nearPatient(p));
  marker.visible=showMarker;
+ edgeGlow();
  if(showMarker){marker.position.set(doctor.position.x,.02,doctor.position.z);marker.rotation.y=Math.atan2(patient.position.x-doctor.position.x,patient.position.z-doctor.position.z);
   for(let i=0;i<3;i++){const ch=marker.children[i],f=((t*.0011)+i/3)%1;ch.position.z=.7+f*.8;ch.material.opacity=.35+Math.sin(f*Math.PI)*.65}}
  if(isMobile()){
