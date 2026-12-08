@@ -72,13 +72,18 @@ export async function mountClinic3D(stage,getPosition){
  function glowLight(color,intensity,dist,x,y,z){const l=new T.PointLight(color,intensity,dist,1.8);l.position.set(x,y,z);scene.add(l);return l}
 
  /* ---------- plinth and floors ---------- */
- box(16.6,.5,11.4,0,-.31,0,M(C.plinth,{r:.8}),.12);
- box(16.64,.035,11.44,0,-.1,0,M(C.brass,{r:.35,m:.8}),.01);
+ const plinth=box(16.6,.5,11.4,0,-.31,0,M(C.plinth,{r:.8}),.12);
+ const plinthTrim=box(16.64,.035,11.44,0,-.1,0,M(C.brass,{r:.35,m:.8}),.01);
  const shadowCatcher=new T.Mesh(new T.PlaneGeometry(60,60),new T.ShadowMaterial({opacity:.32}));shadowCatcher.rotation.x=-Math.PI/2;shadowCatcher.position.y=-.57;shadowCatcher.receiveShadow=true;scene.add(shadowCatcher);
- function floor(w,d,x,z,map){const f=new T.Mesh(new T.PlaneGeometry(w,d),M(0xffffff,{r:.55,map}));f.rotation.x=-Math.PI/2;f.position.set(x,-.05,z);f.receiveShadow=true;scene.add(f);return f}
- floor(6.45,9.1,-4.13,0,planks);           // waiting area: warm oak planks
- floor(9.1,9.1,3.45,0,tiles);              // operatory: light tiles
- floor(3.05,3.05,6.42,-3.0,tiles);         // radiology alcove
+ function floor(w,d,x,z,map,y=-.05){const f=new T.Mesh(new T.PlaneGeometry(w,d),M(0xffffff,{r:.55,map}));f.rotation.x=-Math.PI/2;f.position.set(x,y,z);f.receiveShadow=true;scene.add(f);return f}
+ /* floors no longer overlap at the same height (the overlaps flickered) */
+ floor(6.45,9.1,-4.13,0,planks);           // waiting area: warm oak planks (x -7.355 … -0.905)
+ floor(8.905,9.1,3.5475,0,tiles);          // operatory: light tiles (x -0.905 … 8.0)
+ floor(3.05,3.05,6.42,-3.0,tiles,-.044);   // radiology alcove, a hair above the operatory floor
+ /* phones: the floor carries on past the diorama edge, so the follow camera never shows black void */
+ if(lowPower){plinth.visible=plinthTrim.visible=false;shadowCatcher.visible=false;
+  const outer=tiles.clone();outer.repeat.set(26,26);outer.needsUpdate=true;
+  const ground=new T.Mesh(new T.PlaneGeometry(56,56),M(0xd3dad6,{r:.6,map:outer}));ground.rotation.x=-Math.PI/2;ground.position.y=-.075;ground.receiveShadow=true;scene.add(ground)}
 
  /* ---------- walls: sage wainscot, cream plaster, walnut cap ---------- */
  function wall(len,x,z,alongX){const w=alongX?len:.18,d=alongX?.18:len;
@@ -244,28 +249,42 @@ export async function mountClinic3D(stage,getPosition){
  })(doctor);
  const patient=character(C.red,-3.45,.65);
  // Optional imported patient asset: retain procedural patient if the files are not uploaded yet.
- let patientAnimator=null;
- import(JSM+"loaders/GLTFLoader.js").then(({GLTFLoader})=>{
-  if(!stage.isConnected)return;
-  new GLTFLoader().load("./assets/patient/scene.gltf",gltf=>{
+ let patientAnimator=null,doctorAnimator=null;
+ /* The doctor uses the same rigged human as the patient, re-dressed: jacket → white coat, trousers → teal scrubs. */
+ const recolored=new Map();
+ function doctorTexture(src){if(!src?.image)return null;if(recolored.has(src))return recolored.get(src);
+  const N=1024,c=document.createElement("canvas");c.width=c.height=N;const g=c.getContext("2d",{willReadFrequently:true});g.drawImage(src.image,0,0,N,N);
+  const d=g.getImageData(0,0,N,N),px=d.data;
+  for(let y=0;y<N;y++)for(let x=0;x<N;x++){const i=(y*N+x)*4,r=px[i],gr=px[i+1],b=px[i+2],mx=Math.max(r,gr,b),mn=Math.min(r,gr,b);
+   if(mx-mn>26||mx>150)continue;const u=x/N,v=y/N,l=(r+gr+b)/3;
+   if(u<.6&&v<.6){const w=Math.min(252,212+l*.45);px[i]=w;px[i+1]=w;px[i+2]=w-5}            // jacket → white coat
+   else if(u>=.6&&v<.4){const k=.6+l/200;px[i]=58*k;px[i+1]=132*k;px[i+2]=124*k}}          // trousers → teal scrubs
+  g.putImageData(d,0,0);const t=new T.CanvasTexture(c);t.flipY=src.flipY;t.colorSpace=src.colorSpace;t.wrapS=src.wrapS;t.wrapT=src.wrapT;t.anisotropy=4;recolored.set(src,t);return t}
+ function loadHuman(loader,holder,height,dress,done){
+  loader.load("./assets/patient/scene.gltf",gltf=>{
    if(!stage.isConnected)return;
    const model=gltf.scene;
    model.updateMatrixWorld(true);
    const bounds=new T.Box3().setFromObject(model);
    const size=bounds.getSize(new T.Vector3());
    if(!size.y||!Number.isFinite(size.y))return;
-   const factor=1.72/size.y;
    const center=bounds.getCenter(new T.Vector3());
    model.position.set(-center.x,-bounds.min.y,-center.z);
    const wrapper=new T.Group();
-   wrapper.scale.setScalar(factor);
+   wrapper.scale.setScalar(height/size.y);
    wrapper.add(model);
-   model.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true}});
-   patient.children.forEach(o=>o.visible=false);
-   patient.add(wrapper);
-   import("./patient-animation.js?v=2").then(m=>{if(stage.isConnected)patientAnimator=m.createPatientAnimator(model)});
-   console.info("ENDO: imported rigged patient preview loaded");
-  },undefined,()=>console.info("ENDO: using original patient until preview assets are uploaded"));
+   model.traverse(o=>{if(!o.isMesh)return;o.castShadow=true;o.receiveShadow=true;
+    if(dress){const one=m=>{const n=m.clone();const t=doctorTexture(m.map);if(t)n.map=t;return n};o.material=Array.isArray(o.material)?o.material.map(one):one(o.material)}});
+   holder.children.forEach(o=>o.visible=false);
+   holder.add(wrapper);
+   import("./patient-animation.js?v=2").then(m=>{if(stage.isConnected)done(m.createPatientAnimator(model))});
+  },undefined,()=>console.info("ENDO: using the simple figures until the human model assets are available"));
+ }
+ import(JSM+"loaders/GLTFLoader.js").then(({GLTFLoader})=>{
+  if(!stage.isConnected)return;
+  const loader=new GLTFLoader();
+  loadHuman(loader,patient,1.72,false,a=>patientAnimator=a);
+  loadHuman(loader,doctor,1.76,true,a=>doctorAnimator=a);
  }).catch(()=>{});
  const seatedPosition=new T.Vector3(-3.45,0,.65);
  const treatmentPosition=new T.Vector3(2.1,.78,.55);
@@ -275,7 +294,7 @@ export async function mountClinic3D(stage,getPosition){
  const journeyPoints=[new T.Vector3(-3.45,0,2.95),new T.Vector3(-2.15,0,.65),new T.Vector3(-2.15,0,3.5),new T.Vector3(.85,0,3.5),new T.Vector3(3.65,0,3.5),new T.Vector3(3.65,0,.35),new T.Vector3(3.15,0,-.45),treatmentPosition];
  /* phones: the camera keeps the approved angle but moves closer and follows the doctor (desktop is unchanged) */
  const isMobile=()=>stage.clientWidth<760;
- const CAM_OFF=new T.Vector3(13,17,19),camTarget=new T.Vector3();let camInit=false;
+ const CAM_OFF=new T.Vector3(13,17,19),camTarget=new T.Vector3(),snapR=new T.Vector3(),snapU=new T.Vector3(),snapF=new T.Vector3(),snapP=new T.Vector3();let camInit=false;
  const mobileZoom=()=>(14.8*stage.clientWidth/stage.clientHeight)/5.2;   // about 5.2 m of the room across the screen
  const beginJourney=()=>{patientJourney={start:performance.now()};focusPatient=false;if(isMobile())return;camera.zoom=(stage.clientWidth<900?Math.min(0.68,(stage.clientWidth/stage.clientHeight)*0.92):2.05);camera.position.set(13,17,19);focusTarget.set(0,0,0);camera.lookAt(focusTarget);camera.updateProjectionMatrix()};
  stage.addEventListener("patient-to-chair",beginJourney);
@@ -290,11 +309,12 @@ export async function mountClinic3D(stage,getPosition){
  // patient ring
  const ring=new T.Mesh(new T.RingGeometry(.44,.53,40),new T.MeshBasicMaterial({color:0xc8ad7c,side:T.DoubleSide,transparent:true}));
  ring.rotation.x=-Math.PI/2;ring.position.set(-3.45,.025,.65);scene.add(ring);
- /* objective marker: a gold arrow bobbing above the patient until the doctor is close enough to talk */
- const markerMat=new T.MeshBasicMaterial({color:0xf2b544,toneMapped:false});
+ /* guide arrow: gold chevrons on the floor at the doctor's feet, pointing to where he needs to go */
  const marker=new T.Group();
- {const tip=new T.Mesh(new T.ConeGeometry(.28,.5,4),markerMat);tip.rotation.x=Math.PI;marker.add(tip);
-  const edge=new T.Mesh(new T.ConeGeometry(.31,.55,4),new T.MeshBasicMaterial({color:0x3a2a10,side:T.BackSide}));edge.rotation.x=Math.PI;marker.add(edge)}
+ {const sh=new T.Shape();sh.moveTo(0,.26);sh.lineTo(.24,-.04);sh.lineTo(.13,-.04);sh.lineTo(0,.12);sh.lineTo(-.13,-.04);sh.lineTo(-.24,-.04);sh.closePath();
+  const geo=new T.ShapeGeometry(sh);geo.scale(1.6,1.6,1);geo.rotateX(-Math.PI/2);geo.rotateY(Math.PI);   // flat on the floor, tip along +z
+  for(let i=0;i<3;i++){const m=new T.Mesh(geo,new T.MeshBasicMaterial({color:0xf2b544,toneMapped:false,transparent:true,depthWrite:false}));m.position.z=.62+i*.3;m.renderOrder=5;marker.add(m)}
+  const halo=new T.Mesh(new T.RingGeometry(.4,.52,48),new T.MeshBasicMaterial({color:0xf2b544,toneMapped:false,transparent:true,opacity:.9,depthWrite:false}));halo.rotation.x=-Math.PI/2;halo.renderOrder=5;marker.add(halo)}
  scene.add(marker);
  /* screen-edge pointer when the patient is outside the (mobile follow) view */
  const pointer=document.createElement("div");pointer.className="walk-pointer";pointer.innerHTML='<span class="walk-pointer-arrow">➤</span>';stage.appendChild(pointer);
@@ -310,20 +330,23 @@ export async function mountClinic3D(stage,getPosition){
    /* multisampled target: without it the composer drops the renderer's antialiasing and every edge is jagged */
    composer=new EffectComposer(renderer,new T.WebGLRenderTarget(1,1,{type:T.HalfFloatType,samples:4}));
    composer.addPass(new RenderPass(scene,camera));
-   if(GTAOPass){gtao=new GTAOPass(scene,camera,1,1);gtao.output=GTAOPass.OUTPUT.Default;gtao.blendIntensity=.85;gtao.updateGtaoMaterial({radius:.45,distanceExponent:1.4,thickness:1.2,scale:1,samples:lowPower?8:16});gtao.updatePdMaterial({lumaPhi:10,depthPhi:2,normalPhi:3,radius:lowPower?4:8,rings:2,samples:lowPower?8:16});composer.addPass(gtao)}
+   /* ambient occlusion only on desktop: with the moving phone camera its screen-space noise made the floor and walls shimmer */
+   if(GTAOPass&&!lowPower){gtao=new GTAOPass(scene,camera,1,1);gtao.output=GTAOPass.OUTPUT.Default;gtao.blendIntensity=.85;gtao.updateGtaoMaterial({radius:.45,distanceExponent:1.4,thickness:1.2,scale:1,samples:lowPower?8:16});gtao.updatePdMaterial({lumaPhi:10,depthPhi:2,normalPhi:3,radius:lowPower?4:8,rings:2,samples:lowPower?8:16});composer.addPass(gtao)}
    if(UnrealBloomPass&&!lowPower){bloom=new UnrealBloomPass(new T.Vector2(1,1),.22,.35,1.15);composer.addPass(bloom)}
    composer.addPass(new OutputPass());
   }catch(e){console.warn("ENDO: post-processing unavailable",e);composer=null}
  }
 
- let disposed=false,raf=0,last=0;
+ let disposed=false,raf=0,last=0,docWalk=0;
  function suppressIdle(){return patient.position.x>0}
  function size(){if(disposed)return;const w=stage.clientWidth,h=stage.clientHeight;if(!w||!h)return;renderer.setSize(w,h,false);if(composer){composer.setPixelRatio(renderer.getPixelRatio());composer.setSize(w,h)}const aspect=w/h;camera.left=-7.4*aspect;camera.right=7.4*aspect;camera.top=7.4;camera.bottom=-7.4;camera.zoom=isMobile()?mobileZoom():(w<900?Math.min(0.68,(w/h)*0.92):2.05);if(!isMobile()&&!focusPatient){camera.position.copy(CAM_OFF);camera.lookAt(0,0,0)}camera.updateProjectionMatrix()}
  const ro=new ResizeObserver(size);ro.observe(stage);size();
  function frame(t){if(disposed)return;if(!stage.isConnected||document.querySelector(".walk-stage")!==stage){dispose();return}
  const delta=Math.min(.06,(t-(last||t))/1000);last=t;
  patientAnimator?.pose({walking:!!patientJourney,seated:!patientJourney&&s.patientSeated,pain:false,dt:delta});
- const p=getPosition();if(p){const tx=(p.x/100-.5)*12.2,tz=(p.y/100-.5)*8.2;doctor.position.x+=(tx-doctor.position.x)*.25;doctor.position.z+=(tz-doctor.position.z)*.25;if(Math.abs(tx-doctor.position.x)+Math.abs(tz-doctor.position.z)>.04)doctor.rotation.y=Math.atan2(tx-doctor.position.x,tz-doctor.position.z)}
+ const p=getPosition();let docMoving=false;if(p){const tx=(p.x/100-.5)*12.2,tz=(p.y/100-.5)*8.2;doctor.position.x+=(tx-doctor.position.x)*.25;doctor.position.z+=(tz-doctor.position.z)*.25;if(Math.abs(tx-doctor.position.x)+Math.abs(tz-doctor.position.z)>.04){docMoving=true;doctor.rotation.y=Math.atan2(tx-doctor.position.x,tz-doctor.position.z)}}
+ docWalk=docMoving?.35:Math.max(0,docWalk-delta);   // keep the stride going between joystick steps
+ doctorAnimator?.pose({walking:docWalk>0,dt:delta});
  if(patientJourney){
  const elapsed=performance.now()-patientJourney.start;
  const segment=Math.min(journeyPoints.length-2,Math.floor(elapsed/1100));
@@ -338,14 +361,23 @@ export async function mountClinic3D(stage,getPosition){
  }else if(!suppressIdle()){patient.position.y=seatedPosition.y+Math.sin(t*.0017)*.012}
  ring.material.opacity=.55+.25*Math.sin(t*.003);
  const showMarker=!patientJourney&&!focusPatient&&!s.patientTransfer&&!(p&&nearPatient(p));
- marker.visible=showMarker;marker.position.set(patient.position.x,patient.position.y+2.35+Math.sin(t*.005)*.14,patient.position.z);marker.rotation.y=t*.002;
+ marker.visible=showMarker;
+ if(showMarker){marker.position.set(doctor.position.x,.02,doctor.position.z);marker.rotation.y=Math.atan2(patient.position.x-doctor.position.x,patient.position.z-doctor.position.z);
+  for(let i=0;i<3;i++){const ch=marker.children[i],f=((t*.0011)+i/3)%1;ch.position.z=.7+f*.8;ch.material.opacity=.35+Math.sin(f*Math.PI)*.65}}
  if(isMobile()){
   let goal,ease=0;
   if(focusPatient){const u=Math.min(1,(t-focusStart)/1700);ease=u*u*(3-2*u);goal=patient.position.clone()}
   else goal=(patientJourney?patient.position:doctor.position).clone();
   goal.y=0;goal.x=Math.max(-4.6,Math.min(4.4,goal.x));goal.z=Math.max(-2.2,Math.min(1.6,goal.z));
   if(!camInit){camTarget.copy(goal);camInit=true}else camTarget.lerp(goal,.08);
-  camera.position.copy(camTarget).add(CAM_OFF);camera.lookAt(camTarget);camera.zoom=mobileZoom()*(1+.45*ease);camera.updateProjectionMatrix();
+  camera.zoom=mobileZoom()*(1+.45*ease);camera.updateProjectionMatrix();
+  /* snap the view to whole screen pixels so textures and edges don't crawl while the camera glides */
+  camera.position.copy(CAM_OFF);camera.lookAt(0,0,0);camera.updateMatrixWorld();
+  const R=snapR.setFromMatrixColumn(camera.matrixWorld,0),U=snapU.setFromMatrixColumn(camera.matrixWorld,1),F=snapF.setFromMatrixColumn(camera.matrixWorld,2);
+  const pxW=(camera.right-camera.left)/camera.zoom/(stage.clientWidth*renderer.getPixelRatio());
+  const a=Math.round(camTarget.dot(R)/pxW)*pxW,b=Math.round(camTarget.dot(U)/pxW)*pxW,c=camTarget.dot(F);
+  snapP.copy(R).multiplyScalar(a).addScaledVector(U,b).addScaledVector(F,c);
+  camera.position.copy(snapP).add(CAM_OFF);camera.updateMatrixWorld();
  }else if(focusPatient){camera.position.lerp(new T.Vector3(6,7,9),.09);focusTarget.lerp(new T.Vector3(-3.45,1,.65),.09);camera.lookAt(focusTarget);const u=Math.min(1,(t-focusStart)/1700);camera.zoom=(stage.clientWidth<900?Math.min(0.48,(stage.clientWidth/stage.clientHeight)*0.88):1.9)+(stage.clientWidth<900?0.08:1.0)*u*u*(3-2*u);camera.updateProjectionMatrix()}
  {const v=patient.position.clone();v.y+=1.2;v.project(camera);
   const off=showMarker&&(Math.abs(v.x)>.9||Math.abs(v.y)>.9);pointer.classList.toggle("show",off);
