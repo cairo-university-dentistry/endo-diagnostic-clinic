@@ -20,7 +20,7 @@ export async function mountClinic3D(stage,getPosition){
  const camera=new T.OrthographicCamera(-8.8,8.8,6.5,-6.5,.1,80);
  camera.position.set(13,17,19);camera.lookAt(0,0,0);
  const renderer=new T.WebGLRenderer({antialias:true,alpha:false,powerPreference:lowPower?"low-power":"high-performance"});
- renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,lowPower?1.5:1.6));
+ renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2)); /* phones: render at 2x so small furniture stays crisp */
  renderer.outputColorSpace=T.SRGBColorSpace;
  renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=.95;
  renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;
@@ -30,7 +30,7 @@ export async function mountClinic3D(stage,getPosition){
  /* ---------- light ---------- */
  scene.add(new T.HemisphereLight(0xfff4e6,0x2b2420,1.15));
  const key=new T.DirectionalLight(0xffe3c2,2.5);key.position.set(-6,14,8);key.castShadow=true;
- key.shadow.mapSize.set(lowPower?1024:2048,lowPower?1024:2048);
+ key.shadow.mapSize.set(2048,2048);
  Object.assign(key.shadow.camera,{left:-11,right:11,top:10,bottom:-10,near:1,far:42});key.shadow.bias=-.0005;key.shadow.normalBias=.025;key.shadow.radius=5;
  scene.add(key);
  const fill=new T.DirectionalLight(0xc4e2ff,.5);fill.position.set(9,6,-6);scene.add(fill);
@@ -42,7 +42,13 @@ export async function mountClinic3D(stage,getPosition){
   const m=new T.MeshStandardMaterial({color,roughness:o.r??.6,metalness:o.m??0});
   if(o.e){m.emissive=new T.Color(o.ec??color);m.emissiveIntensity=o.e}
   if(o.op!=null){m.transparent=true;m.opacity=o.op}
-  if(o.map)m.map=o.map;cache.set(k,m);return m}
+  if(o.map)m.map=o.map;else if(!o.e&&o.op==null){const auto=surfaceFor(color,m.roughness);if(auto){m.map=auto;if(auto===fabric)m.roughness=Math.max(m.roughness,.82)}}
+  cache.set(k,m);return m}
+ /* wood and upholstery get a fine surface texture automatically, so furniture doesn't read as flat plastic */
+ let woodGrain=null,fabric=null;
+ function surfaceFor(color,r){if(!woodGrain)return null;
+  if(color===C.wood||color===C.woodDark||color===C.cap)return woodGrain;
+  if((color===C.mint||color===C.mintDeep)&&r>=.5)return fabric;return null}
  const C={plinth:0x1e2427,brass:0xc9a46a,wallLow:0x6f9a90,wallUp:0xeae2d3,cap:0x4a3527,ivory:0xf1ede4,porcelain:0xe4e7e2,mint:0x7fc0b2,mintDeep:0x5a9d90,wood:0xb88a5c,woodDark:0x7a5537,steel:0xc4ccd0,dark:0x1c2529,glass:0xbfe0e6,leaf:0x4f8a5c,leafDark:0x3a6e49,terracotta:0xc77b55,skin:0xc6957d,red:0xa24b52,teal:0x5f9d93};
  const steel=M(C.steel,{r:.25,m:.9});
 
@@ -51,6 +57,8 @@ export async function mountClinic3D(stage,getPosition){
  const rnd=(a=>()=>(a=(a*16807)%2147483647)/2147483647)(7);
  const planks=canvasTex(512,512,(g,w,h)=>{const rows=8,ph=h/rows;for(let r=0;r<rows;r++){let x=-rnd()*200;while(x<w){const len=180+rnd()*160,l=52+rnd()*10;g.fillStyle=`hsl(30,${38+rnd()*8}%,${l}%)`;g.fillRect(x,r*ph,len,ph);g.strokeStyle="rgba(70,40,20,.10)";for(let i=0;i<5;i++){g.beginPath();const y=r*ph+4+rnd()*(ph-8);g.moveTo(x,y);g.bezierCurveTo(x+len*.3,y+rnd()*6-3,x+len*.6,y+rnd()*6-3,x+len,y);g.stroke()}g.fillStyle="rgba(50,30,15,.45)";g.fillRect(x,r*ph,2,ph);x+=len}g.fillStyle="rgba(50,30,15,.5)";g.fillRect(0,r*ph,w,2)}},2.6,2.2);
  const tiles=canvasTex(256,256,(g,w,h)=>{g.fillStyle="#bfc8c3";g.fillRect(0,0,w,h);for(let i=0;i<900;i++){g.fillStyle=`rgba(${rnd()<.5?120:255},${rnd()<.5?140:255},${130},${.05+rnd()*.08})`;g.fillRect(rnd()*w,rnd()*h,2,2)}g.fillStyle="#a3ada8";g.fillRect(0,0,w,3);g.fillRect(0,0,3,h);g.fillRect(0,h/2,w,2);g.fillRect(w/2,0,2,h)},4.5,4);
+ woodGrain=canvasTex(256,256,(g,w,h)=>{g.fillStyle="#f6efe6";g.fillRect(0,0,w,h);for(let i=0;i<70;i++){const x=rnd()*w;g.strokeStyle=`rgba(${90+rnd()*40|0},${55+rnd()*25|0},30,${.05+rnd()*.1})`;g.lineWidth=.6+rnd()*1.8;g.beginPath();g.moveTo(x,0);for(let y=0;y<=h;y+=16)g.lineTo(x+Math.sin(y*.03+i)*3+rnd()*1.5,y);g.stroke()}for(let i=0;i<3;i++){const cx=rnd()*w,cy=rnd()*h;g.strokeStyle="rgba(100,60,30,.1)";for(let k=1;k<5;k++){g.beginPath();g.ellipse(cx,cy,k*2.2,k*7,0,0,Math.PI*2);g.stroke()}}});
+ fabric=canvasTex(128,128,(g,w,h)=>{g.fillStyle="#f2f2f2";g.fillRect(0,0,w,h);for(let y=0;y<h;y+=2){g.fillStyle=`rgba(0,0,0,${y%4?.05:.09})`;g.fillRect(0,y,w,1)}for(let x=0;x<w;x+=2){g.fillStyle=`rgba(255,255,255,${x%4?.05:.1})`;g.fillRect(x,0,1,h)}for(let i=0;i<500;i++){g.fillStyle=`rgba(0,0,0,${rnd()*.06})`;g.fillRect(rnd()*w,rnd()*h,1,1)}},3,3);
  const sign=canvasTex(512,128,(g,w,h)=>{g.fillStyle="#3b2a1f";g.fillRect(0,0,w,h);g.fillStyle="#e3c58e";g.font="bold 64px Inter, system-ui, sans-serif";g.textAlign="center";g.fillText("ENDO",w/2,70);g.font="600 20px Inter, system-ui, sans-serif";g.fillText("D I A G N O S T I C   C L I N I C",w/2,104)});
  const xray=canvasTex(256,160,(g,w,h)=>{g.fillStyle="#0b1316";g.fillRect(0,0,w,h);const gr=g.createRadialGradient(w/2,h/2,10,w/2,h/2,w/1.6);gr.addColorStop(0,"rgba(120,150,160,.35)");gr.addColorStop(1,"rgba(0,0,0,0)");g.fillStyle=gr;g.fillRect(0,0,w,h);for(let i=0;i<12;i++){const x=24+i*18.5,up=i>1&&i<10;g.fillStyle="rgba(230,240,240,.85)";g.beginPath();g.ellipse(x,h/2-22,7,up?18:14,0,0,Math.PI*2);g.fill();g.beginPath();g.ellipse(x,h/2+22,7,up?18:14,0,0,Math.PI*2);g.fill();g.fillStyle="rgba(200,215,220,.45)";g.fillRect(x-2,h/2-62,4,26);g.fillRect(x-2,h/2+36,4,26)}});
 
@@ -104,7 +112,12 @@ export async function mountClinic3D(stage,getPosition){
  box(2.6,.3,1.0,-4.17,.24,1.68,sofaDeep,.1);
  for(const x of [-4.87,-3.47]){box(1.22,.18,.82,x,.45,1.6,sofa,.09);box(1.22,.62,.22,x,.72,2.08,sofa,.1)}
  for(const x of [-5.5,-2.84])box(.18,.48,1.0,x,.5,1.68,sofaDeep,.08);
- for(const x of [-5.3,-3.05])for(const z of [1.25,2.1])cyl(.03,.02,.12,x,.03,z,M(C.woodDark),10);
+ for(const x of [-5.3,-3.05])for(const z of [1.25,2.1])cyl(.035,.025,.14,x,.03,z,M(C.brass,{r:.3,m:.8}),12);
+ /* tufted backs, piping and seat seams */
+ const tuft=M(C.mintDeep,{r:.5,m:.1}),pipe=M(0x4f8a7f,{r:.6});
+ for(const x of [-4.87,-3.47]){for(const dx of [-.33,0,.33])for(const y of [.6,.86])sph(.028,x+dx,y,1.965,tuft);
+  box(1.18,.025,.025,x,.545,1.19,pipe,.01);box(1.18,.025,.025,x,1.035,2.0,pipe,.01)}
+ for(const x of [-5.5,-2.84])box(.2,.025,1.02,x,.745,1.68,pipe,.01);
  box(.42,.18,.08,-5.1,.72,1.95,M(0xe8b65f,{r:.8}),.06);  // cushion
  /* side table with a lamp */
  cyl(.28,.28,.05,-6.0,.58,1.65,M(C.wood,{r:.45}),32);cyl(.04,.04,.56,-6.0,.29,1.65,M(C.woodDark),12);
@@ -143,6 +156,10 @@ export async function mountClinic3D(stage,getPosition){
  const back=new T.Group();back.position.set(2.1,.86,.05);back.rotation.x=.72;scene.add(back);
  box(.98,.17,1.45,0,.12,-.72,shell,.07,back);box(.92,.12,1.36,0,.25,-.72,uph,.08,back);
  box(.58,.14,.36,0,.32,-1.62,uph,.08,back);                                       // headrest
+ /* quilted channels on the upholstery, like a real treatment chair */
+ const seam=M(0x5a9d90,{r:.7,m:0});
+ for(const dx of [-.22,.22]){box(.02,.012,1.3,dx,.316,-.72,seam,.004,back);add(new T.Mesh(new T.BoxGeometry(.02,.012,1.42),seam),2.1+dx,.946,.75)}
+ for(const dz of [-.3,.25])add(new T.Mesh(new T.BoxGeometry(.9,.012,.02),seam),2.1,.946,.75+dz);
  box(.82,.15,.62,2.1,.6,2.15,shell,.06);box(.78,.12,.58,2.1,.72,2.15,uph,.07);     // leg rest
  for(const x of [1.5,2.7])box(.12,.1,.9,x,1.05,.55,M(0xd7dcda,{r:.4}),.05);       // armrests
  /* delivery unit and handpieces */
@@ -276,7 +293,8 @@ export async function mountClinic3D(stage,getPosition){
  let composer=null,gtao=null,bloom=null;
  if(EffectComposer&&RenderPass&&OutputPass){
   try{
-   composer=new EffectComposer(renderer);
+   /* multisampled target: without it the composer drops the renderer's antialiasing and every edge is jagged */
+   composer=new EffectComposer(renderer,new T.WebGLRenderTarget(1,1,{type:T.HalfFloatType,samples:4}));
    composer.addPass(new RenderPass(scene,camera));
    if(GTAOPass){gtao=new GTAOPass(scene,camera,1,1);gtao.output=GTAOPass.OUTPUT.Default;gtao.blendIntensity=.85;gtao.updateGtaoMaterial({radius:.45,distanceExponent:1.4,thickness:1.2,scale:1,samples:lowPower?8:16});gtao.updatePdMaterial({lumaPhi:10,depthPhi:2,normalPhi:3,radius:lowPower?4:8,rings:2,samples:lowPower?8:16});composer.addPass(gtao)}
    if(UnrealBloomPass&&!lowPower){bloom=new UnrealBloomPass(new T.Vector2(1,1),.22,.35,1.15);composer.addPass(bloom)}
