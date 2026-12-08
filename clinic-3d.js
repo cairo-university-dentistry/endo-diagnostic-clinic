@@ -15,7 +15,7 @@ export async function mountClinic3D(stage,getPosition){
   opt("geometries/RoundedBoxGeometry.js"),opt("environments/RoomEnvironment.js"),opt("postprocessing/EffectComposer.js"),opt("postprocessing/RenderPass.js"),opt("postprocessing/GTAOPass.js"),opt("postprocessing/UnrealBloomPass.js"),opt("postprocessing/OutputPass.js")]);
  if(!stage.isConnected||document.querySelector(".walk-stage")!==stage)return;
  if(active)active.dispose();
- const lowPower=(window.innerWidth||1000)<760;
+ const lowPower=(stage.clientWidth||window.innerWidth||1000)<760;   // same measure as isMobile(), so the phone camera always has the outer floor
  const scene=new T.Scene();scene.background=new T.Color(0x0f1619);
  const camera=new T.OrthographicCamera(-8.8,8.8,6.5,-6.5,.1,80);
  camera.position.set(13,17,19);camera.lookAt(0,0,0);
@@ -275,14 +275,12 @@ export async function mountClinic3D(stage,getPosition){
    if(u<.6&&v<.6){const w=Math.min(252,212+l*.45);px[i]=w;px[i+1]=w;px[i+2]=w-5}            // jacket → white coat
    else if(u>=.6&&v<.4){const k=.6+l/200;px[i]=58*k;px[i+1]=132*k;px[i+2]=124*k}}          // trousers → teal scrubs
   g.putImageData(d,0,0);const t=new T.CanvasTexture(c);t.flipY=src.flipY;t.colorSpace=src.colorSpace;t.wrapS=src.wrapS;t.wrapT=src.wrapT;t.anisotropy=4;recolored.set(src,t);return t}
- function loadHuman(loader,holder,height,dress,done){
-  loader.load("./assets/patient/scene.gltf",gltf=>{
-   if(!stage.isConnected)return;
-   const model=gltf.scene;
+ function placeHuman(model,holder,height,dress,done){
+  {
    model.updateMatrixWorld(true);
    const bounds=new T.Box3().setFromObject(model);
    const size=bounds.getSize(new T.Vector3());
-   if(!size.y||!Number.isFinite(size.y))return;
+   if(!size.y||!Number.isFinite(size.y)){humanReady();return}
    const center=bounds.getCenter(new T.Vector3());
    model.position.set(-center.x,-bounds.min.y,-center.z);
    const wrapper=new T.Group();
@@ -295,22 +293,33 @@ export async function mountClinic3D(stage,getPosition){
    import("./patient-animation.js?v=7").then(m=>{if(!stage.isConnected)return;const a=m.createPatientAnimator(model);done(a);
     const rest=holder===patient?{reclined:!!(s.patientSeated&&!s.patientTransfer)}:{};for(let i=0;i<40;i++)a.pose({...rest,dt:.016});   // settle out of the T-pose before showing
     humanReady()}).catch(humanReady);
-  },undefined,()=>{console.info("ENDO: human model unavailable, using the simple figures");humanReady()});
+  }
  }
  /* the people stay hidden behind a short "preparing" card until both human models are posed, so the old block figures never flash */
  doctor.visible=patient.visible=false;
- const prep=document.createElement("div");prep.className="walk-prep";prep.textContent="PREPARING THE CLINIC…";
+ const prep=document.createElement("div");prep.className="walk-prep";
+ prep.innerHTML='<div style="display:grid;gap:12px;justify-items:center"><div>PREPARING THE CLINIC…</div><div style="width:170px;height:4px;border-radius:4px;background:#ffffff1f;overflow:hidden"><div class="walk-prep-bar" style="height:100%;width:4%;background:linear-gradient(90deg,#c9a46a,#f2d9a6);border-radius:4px;transition:width .35s"></div></div><div class="walk-prep-pct" style="font-size:11px;letter-spacing:.12em;opacity:.75">0%</div></div>';
  prep.style.cssText="position:absolute;inset:0;z-index:6;display:grid;place-items:center;background:radial-gradient(ellipse at 55% 35%,#394a4b,#111719 72%);color:#d9c69e;font-size:12px;letter-spacing:.2em;transition:opacity .45s;pointer-events:none";
  stage.appendChild(prep);
+ const prepBar=prep.querySelector(".walk-prep-bar"),prepPct=prep.querySelector(".walk-prep-pct");
+ function setPrep(f){const p=Math.max(4,Math.min(100,Math.round(f*100)));prepBar.style.width=p+"%";prepPct.textContent=Math.min(99,p)+"%"}
  let humansPending=2;
  const HUMAN_S=1.06;   // people slightly larger so they match the furniture (user asked for a very small step)
- function humanReady(){if(--humansPending>0)return;humansPending=0;doctor.visible=patient.visible=true;prep.style.opacity="0";setTimeout(()=>prep.remove(),500)}
- setTimeout(()=>{if(humansPending>0){humansPending=1;humanReady()}},12000);   // never block the game on a slow connection
- import(JSM+"loaders/GLTFLoader.js").then(({GLTFLoader})=>{
+ function humanReady(){if(--humansPending>0)return;humansPending=0;setPrep(1);doctor.visible=patient.visible=true;prep.style.opacity="0";setTimeout(()=>prep.remove(),500)}
+ /* the card waits for the real people; the simple figures appear only if the download fails (or stalls for 90 s) */
+ setTimeout(()=>{if(humansPending>0){humansPending=1;humanReady()}},90000);
+ /* one download for both people: the doctor is a skinned clone of the patient model, re-dressed */
+ Promise.all([import(JSM+"loaders/GLTFLoader.js"),import(JSM+"utils/SkeletonUtils.js")]).then(([{GLTFLoader},SkeletonUtils])=>{
   if(!stage.isConnected)return;
-  const loader=new GLTFLoader();
-  loadHuman(loader,patient,1.72*HUMAN_S,false,a=>patientAnimator=a);
-  loadHuman(loader,doctor,1.76*HUMAN_S,true,a=>doctorAnimator=a);
+  const weight={gltf:.04,bin:.62,jpeg:.34},done=new Set();
+  const manager=new T.LoadingManager();
+  manager.onProgress=url=>{const k=Object.keys(weight).find(e=>url.toLowerCase().includes("."+e));if(k)done.add(k);setPrep([...done].reduce((a,k)=>a+weight[k],0)*.95)};
+  new GLTFLoader(manager).load("./assets/patient/scene.gltf",gltf=>{
+   if(!stage.isConnected)return;
+   const docModel=SkeletonUtils.clone(gltf.scene);
+   placeHuman(gltf.scene,patient,1.72*HUMAN_S,false,a=>patientAnimator=a);
+   placeHuman(docModel,doctor,1.76*HUMAN_S,true,a=>doctorAnimator=a);
+  },undefined,()=>{console.info("ENDO: human model unavailable, using the simple figures");humansPending=1;humanReady()});
  }).catch(()=>{humansPending=1;humanReady()});
  const seatedPosition=new T.Vector3(-3.45,0,.65);
  /* where the patient's hips rest on the 72 % chair: on the cushion (top ≈ .67), just in front of the backrest hinge */
@@ -399,6 +408,7 @@ export async function mountClinic3D(stage,getPosition){
   if(focusPatient){const u=Math.min(1,(t-focusStart)/1700);ease=u*u*(3-2*u);goal=patient.position.clone()}
   else goal=(patientJourney?patient.position:doctor.position).clone();
   goal.y=.9;   // centre the camera on the character's body (no edge clamping: the outer floor fills the view)
+  if(!lowPower){goal.x=Math.max(-4.6,Math.min(4.4,goal.x));goal.z=Math.max(-2.2,Math.min(1.6,goal.z))}   // window narrowed after opening: no outer floor, so keep the view inside the room
   if(!camInit){camTarget.copy(goal);camInit=true}else camTarget.lerp(goal,.08);
   camera.zoom=mobileZoom()*(1+.45*ease);camera.updateProjectionMatrix();
   /* snap the view to whole screen pixels so textures and edges don't crawl while the camera glides */
