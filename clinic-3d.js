@@ -303,19 +303,20 @@ export async function mountClinic3D(stage,getPosition){
  prep.style.cssText="position:absolute;inset:0;z-index:6;display:grid;place-items:center;background:radial-gradient(ellipse at 55% 35%,#394a4b,#111719 72%);color:#d9c69e;font-size:12px;letter-spacing:.2em;transition:opacity .45s;pointer-events:none";
  stage.appendChild(prep);
  let humansPending=2;
+ const HUMAN_S=1.06;   // people slightly larger so they match the furniture (user asked for a very small step)
  function humanReady(){if(--humansPending>0)return;humansPending=0;doctor.visible=patient.visible=true;prep.style.opacity="0";setTimeout(()=>prep.remove(),500)}
  setTimeout(()=>{if(humansPending>0){humansPending=1;humanReady()}},12000);   // never block the game on a slow connection
  import(JSM+"loaders/GLTFLoader.js").then(({GLTFLoader})=>{
   if(!stage.isConnected)return;
   const loader=new GLTFLoader();
-  loadHuman(loader,patient,1.72,false,a=>patientAnimator=a);
-  loadHuman(loader,doctor,1.76,true,a=>doctorAnimator=a);
+  loadHuman(loader,patient,1.72*HUMAN_S,false,a=>patientAnimator=a);
+  loadHuman(loader,doctor,1.76*HUMAN_S,true,a=>doctorAnimator=a);
  }).catch(()=>{humansPending=1;humanReady()});
  const seatedPosition=new T.Vector3(-3.45,0,.65);
  /* where the patient's hips rest on the 72 % chair: on the cushion (top ≈ .67), just in front of the backrest hinge */
  const treatmentPosition=new T.Vector3(2.1,.75,.42);
  /* lying back in the chair: the body is tilted back about the hips to follow the backrest, legs out along the leg rest */
- const RECLINE=.8,HIP=.95;
+ const RECLINE=.8,HIP=.95*HUMAN_S;
  function seatOnChair(){patient.rotation.set(-RECLINE,0,0);patient.position.set(treatmentPosition.x,treatmentPosition.y-HIP*Math.cos(RECLINE),treatmentPosition.z+HIP*Math.sin(RECLINE))}
  patient.position.copy(seatedPosition); patient.rotation.y=Math.PI;
  if(s.patientSeated&&!s.patientTransfer)seatOnChair();   // re-opening the clinic later: the patient is already in the chair
@@ -324,7 +325,7 @@ export async function mountClinic3D(stage,getPosition){
  /* phones: the camera keeps the approved angle but moves closer and follows the doctor (desktop is unchanged) */
  const isMobile=()=>stage.clientWidth<760;
  const CAM_OFF=new T.Vector3(13,17,19),camTarget=new T.Vector3(),snapR=new T.Vector3(),snapU=new T.Vector3(),snapF=new T.Vector3(),snapP=new T.Vector3();let camInit=false;
- const mobileZoom=()=>(14.8*stage.clientWidth/stage.clientHeight)/5.2;   // about 5.2 m of the room across the screen
+ const mobileZoom=()=>(14.8*stage.clientWidth/stage.clientHeight)/5.8;   // about 5.8 m of the room across the screen
  const beginJourney=()=>{patientJourney={start:performance.now()};focusPatient=false;patient.rotation.set(0,0,0);if(isMobile())return;camera.zoom=(stage.clientWidth<900?Math.min(0.68,(stage.clientWidth/stage.clientHeight)*0.92):2.05);camera.position.set(13,17,19);focusTarget.set(0,0,0);camera.lookAt(focusTarget);camera.updateProjectionMatrix()};
  stage.addEventListener("patient-to-chair",beginJourney);
  // Complete-body stand-in patient arms (used only if the imported model is unavailable).
@@ -397,7 +398,7 @@ export async function mountClinic3D(stage,getPosition){
   let goal,ease=0;
   if(focusPatient){const u=Math.min(1,(t-focusStart)/1700);ease=u*u*(3-2*u);goal=patient.position.clone()}
   else goal=(patientJourney?patient.position:doctor.position).clone();
-  goal.y=0;goal.x=Math.max(-4.6,Math.min(4.4,goal.x));goal.z=Math.max(-2.2,Math.min(1.6,goal.z));
+  goal.y=.9;   // centre the camera on the character's body (no edge clamping: the outer floor fills the view)
   if(!camInit){camTarget.copy(goal);camInit=true}else camTarget.lerp(goal,.08);
   camera.zoom=mobileZoom()*(1+.45*ease);camera.updateProjectionMatrix();
   /* snap the view to whole screen pixels so textures and edges don't crawl while the camera glides */
