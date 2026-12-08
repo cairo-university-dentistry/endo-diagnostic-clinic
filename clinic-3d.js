@@ -273,7 +273,11 @@ export async function mountClinic3D(stage,getPosition){
  patient.rotation.y=Math.PI;
  let patientJourney=null;
  const journeyPoints=[new T.Vector3(-3.45,0,2.95),new T.Vector3(-2.15,0,.65),new T.Vector3(-2.15,0,3.5),new T.Vector3(.85,0,3.5),new T.Vector3(3.65,0,3.5),new T.Vector3(3.65,0,.35),new T.Vector3(3.15,0,-.45),treatmentPosition];
- const beginJourney=()=>{patientJourney={start:performance.now()};focusPatient=false;camera.zoom=(stage.clientWidth<900?Math.min(0.68,(stage.clientWidth/stage.clientHeight)*0.92):2.05);camera.position.set(13,17,19);focusTarget.set(0,0,0);camera.lookAt(focusTarget);camera.updateProjectionMatrix()};
+ /* phones: the camera keeps the approved angle but moves closer and follows the doctor (desktop is unchanged) */
+ const isMobile=()=>stage.clientWidth<760;
+ const CAM_OFF=new T.Vector3(13,17,19),camTarget=new T.Vector3();let camInit=false;
+ const mobileZoom=()=>(14.8*stage.clientWidth/stage.clientHeight)/5.2;   // about 5.2 m of the room across the screen
+ const beginJourney=()=>{patientJourney={start:performance.now()};focusPatient=false;if(isMobile())return;camera.zoom=(stage.clientWidth<900?Math.min(0.68,(stage.clientWidth/stage.clientHeight)*0.92):2.05);camera.position.set(13,17,19);focusTarget.set(0,0,0);camera.lookAt(focusTarget);camera.updateProjectionMatrix()};
  stage.addEventListener("patient-to-chair",beginJourney);
  // Complete-body stand-in patient arms (used only if the imported model is unavailable).
  for(const dx of [-.36,.36]){
@@ -286,6 +290,16 @@ export async function mountClinic3D(stage,getPosition){
  // patient ring
  const ring=new T.Mesh(new T.RingGeometry(.44,.53,40),new T.MeshBasicMaterial({color:0xc8ad7c,side:T.DoubleSide,transparent:true}));
  ring.rotation.x=-Math.PI/2;ring.position.set(-3.45,.025,.65);scene.add(ring);
+ /* objective marker: a gold arrow bobbing above the patient until the doctor is close enough to talk */
+ const markerMat=new T.MeshBasicMaterial({color:0xf2b544,toneMapped:false});
+ const marker=new T.Group();
+ {const tip=new T.Mesh(new T.ConeGeometry(.28,.5,4),markerMat);tip.rotation.x=Math.PI;marker.add(tip);
+  const edge=new T.Mesh(new T.ConeGeometry(.31,.55,4),new T.MeshBasicMaterial({color:0x3a2a10,side:T.BackSide}));edge.rotation.x=Math.PI;marker.add(edge)}
+ scene.add(marker);
+ /* screen-edge pointer when the patient is outside the (mobile follow) view */
+ const pointer=document.createElement("div");pointer.className="walk-pointer";pointer.innerHTML='<span class="walk-pointer-arrow">➤</span>';stage.appendChild(pointer);
+ const pointerArrow=pointer.firstChild;
+ function nearPatient(p){return s.patientSeated?Math.hypot(p.x-70,p.y-54)<19:Math.hypot(p.x-22,p.y-58)<18}
  /* every solid object casts and receives soft shadows; flat decals, glass and the ring do not */
  scene.traverse(o=>{if(o.isMesh&&o!==ring&&o!==shadowCatcher&&!o.material.isMeshBasicMaterial&&!o.material.transparent&&!o.geometry.isPlaneGeometry&&!o.geometry.isCircleGeometry){o.castShadow=true;o.receiveShadow=true}else if(o.isMesh&&o!==shadowCatcher){o.castShadow=false}});
 
@@ -304,7 +318,7 @@ export async function mountClinic3D(stage,getPosition){
 
  let disposed=false,raf=0,last=0;
  function suppressIdle(){return patient.position.x>0}
- function size(){if(disposed)return;const w=stage.clientWidth,h=stage.clientHeight;if(!w||!h)return;renderer.setSize(w,h,false);if(composer){composer.setPixelRatio(renderer.getPixelRatio());composer.setSize(w,h)}const aspect=w/h;camera.left=-7.4*aspect;camera.right=7.4*aspect;camera.top=7.4;camera.bottom=-7.4;camera.zoom=(w<900?Math.min(0.68,(w/h)*0.92):2.05);camera.updateProjectionMatrix()}
+ function size(){if(disposed)return;const w=stage.clientWidth,h=stage.clientHeight;if(!w||!h)return;renderer.setSize(w,h,false);if(composer){composer.setPixelRatio(renderer.getPixelRatio());composer.setSize(w,h)}const aspect=w/h;camera.left=-7.4*aspect;camera.right=7.4*aspect;camera.top=7.4;camera.bottom=-7.4;camera.zoom=isMobile()?mobileZoom():(w<900?Math.min(0.68,(w/h)*0.92):2.05);if(!isMobile()&&!focusPatient){camera.position.copy(CAM_OFF);camera.lookAt(0,0,0)}camera.updateProjectionMatrix()}
  const ro=new ResizeObserver(size);ro.observe(stage);size();
  function frame(t){if(disposed)return;if(!stage.isConnected||document.querySelector(".walk-stage")!==stage){dispose();return}
  const delta=Math.min(.06,(t-(last||t))/1000);last=t;
@@ -322,10 +336,25 @@ export async function mountClinic3D(stage,getPosition){
  ring.position.x=patient.position.x;ring.position.z=patient.position.z;
  if(elapsed>=(journeyPoints.length-1)*1100){patientJourney=null;patient.position.copy(treatmentPosition);patient.rotation.y=0;stage.dispatchEvent(new Event("patient-seated"))}
  }else if(!suppressIdle()){patient.position.y=seatedPosition.y+Math.sin(t*.0017)*.012}
- ring.material.opacity=.55+.25*Math.sin(t*.003);if(focusPatient){camera.position.lerp(new T.Vector3(6,7,9),.09);focusTarget.lerp(new T.Vector3(-3.45,1,.65),.09);camera.lookAt(focusTarget);const u=Math.min(1,(t-focusStart)/1700);camera.zoom=(stage.clientWidth<900?Math.min(0.48,(stage.clientWidth/stage.clientHeight)*0.88):1.9)+(stage.clientWidth<900?0.08:1.0)*u*u*(3-2*u);camera.updateProjectionMatrix()}
+ ring.material.opacity=.55+.25*Math.sin(t*.003);
+ const showMarker=!patientJourney&&!focusPatient&&!s.patientTransfer&&!(p&&nearPatient(p));
+ marker.visible=showMarker;marker.position.set(patient.position.x,patient.position.y+2.35+Math.sin(t*.005)*.14,patient.position.z);marker.rotation.y=t*.002;
+ if(isMobile()){
+  let goal,ease=0;
+  if(focusPatient){const u=Math.min(1,(t-focusStart)/1700);ease=u*u*(3-2*u);goal=patient.position.clone()}
+  else goal=(patientJourney?patient.position:doctor.position).clone();
+  goal.y=0;goal.x=Math.max(-4.6,Math.min(4.4,goal.x));goal.z=Math.max(-2.2,Math.min(1.6,goal.z));
+  if(!camInit){camTarget.copy(goal);camInit=true}else camTarget.lerp(goal,.08);
+  camera.position.copy(camTarget).add(CAM_OFF);camera.lookAt(camTarget);camera.zoom=mobileZoom()*(1+.45*ease);camera.updateProjectionMatrix();
+ }else if(focusPatient){camera.position.lerp(new T.Vector3(6,7,9),.09);focusTarget.lerp(new T.Vector3(-3.45,1,.65),.09);camera.lookAt(focusTarget);const u=Math.min(1,(t-focusStart)/1700);camera.zoom=(stage.clientWidth<900?Math.min(0.48,(stage.clientWidth/stage.clientHeight)*0.88):1.9)+(stage.clientWidth<900?0.08:1.0)*u*u*(3-2*u);camera.updateProjectionMatrix()}
+ {const v=patient.position.clone();v.y+=1.2;v.project(camera);
+  const off=showMarker&&(Math.abs(v.x)>.9||Math.abs(v.y)>.9);pointer.classList.toggle("show",off);
+  if(off){const k=Math.min(.84/Math.abs(v.x||1e-6),.78/Math.abs(v.y||1e-6),1);
+   pointer.style.left=((v.x*k+1)/2*100)+"%";pointer.style.top=((1-v.y*k)/2*100)+"%";
+   pointerArrow.style.transform="rotate("+Math.atan2(-v.y,v.x)+"rad)"}}
  if(composer)composer.render();else renderer.render(scene,camera);
  raf=requestAnimationFrame(frame)}
- function dispose(){if(disposed)return;disposed=true;cancelAnimationFrame(raf);ro.disconnect();scene.traverse(o=>{o.geometry?.dispose();if(o.material){const ms=Array.isArray(o.material)?o.material:[o.material];ms.forEach(m=>{m.map?.dispose();m.dispose()})}});composer?.dispose?.();gtao?.dispose?.();bloom?.dispose?.();renderer.dispose();renderer.domElement.remove();if(active?.dispose===dispose)active=null}
+ function dispose(){if(disposed)return;disposed=true;cancelAnimationFrame(raf);ro.disconnect();scene.traverse(o=>{o.geometry?.dispose();if(o.material){const ms=Array.isArray(o.material)?o.material:[o.material];ms.forEach(m=>{m.map?.dispose();m.dispose()})}});composer?.dispose?.();gtao?.dispose?.();bloom?.dispose?.();renderer.dispose();renderer.domElement.remove();pointer.remove();if(active?.dispose===dispose)active=null}
  active={dispose};stage.classList.add("three-ready");raf=requestAnimationFrame(frame);
  return dispose;
 }
