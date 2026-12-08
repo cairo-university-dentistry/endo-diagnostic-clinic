@@ -82,8 +82,18 @@ export async function mountClinic3D(stage,getPosition){
  floor(3.05,3.05,6.42,-3.0,tiles,-.044);   // radiology alcove, a hair above the operatory floor
  /* phones: the floor carries on past the diorama edge, so the follow camera never shows black void */
  if(lowPower){plinth.visible=plinthTrim.visible=false;shadowCatcher.visible=false;
-  const outer=tiles.clone();outer.repeat.set(26,26);outer.needsUpdate=true;
-  const ground=new T.Mesh(new T.PlaneGeometry(56,56),M(0xd3dad6,{r:.6,map:outer}));ground.rotation.x=-Math.PI/2;ground.position.y=-.075;ground.receiveShadow=true;scene.add(ground)}
+  /* same white tiles as the operatory, same tile size, and the grid lined up with the operatory floor so it reads as one floor */
+  const tw=8.905/4.5,td=9.1/4,outer=tiles.clone();outer.repeat.set(56/tw,56/td);outer.offset.set((.905-28)/tw,(4.55-28)/td);outer.needsUpdate=true;
+  const ground=new T.Mesh(new T.PlaneGeometry(56,56),M(0xffffff,{r:.55,map:outer}));ground.rotation.x=-Math.PI/2;ground.position.y=-.075;ground.receiveShadow=true;scene.add(ground)}
+ /* carpet runner from the waiting area to the foot of the dental chair, with woven chevrons pointing the way */
+ {const runnerTex=len=>{const t=canvasTex(512,128,(g,w,h)=>{g.fillStyle="#4f8d82";g.fillRect(0,0,w,h);
+    for(let i=0;i<2600;i++){g.fillStyle=`rgba(${rnd()<.5?0:255},${rnd()<.5?40:255},40,${.03+rnd()*.04})`;g.fillRect(rnd()*w,rnd()*h,2,1)}
+    g.fillStyle="#e3c58e";g.fillRect(0,8,w,5);g.fillRect(0,h-13,w,5);g.fillStyle="#2f5f57";g.fillRect(0,0,w,6);g.fillRect(0,h-6,w,6);
+    g.strokeStyle="rgba(240,226,190,.55)";g.lineWidth=7;g.lineJoin="round";
+    for(const x of [96,352]){g.beginPath();g.moveTo(x-26,h/2-30);g.lineTo(x+14,h/2);g.lineTo(x-26,h/2+30);g.stroke()}});t.repeat.set(len/2,1);return t};
+  const runner=(len,x,z,rotY)=>{const m=new T.Mesh(new T.BoxGeometry(len,.018,.8),M(0xffffff,{r:.95,map:runnerTex(len)}));m.position.set(x,-.032,z);m.rotation.y=rotY;m.receiveShadow=true;scene.add(m);return m};
+  runner(5.3,-.15,3.25,0);              // along the front: waiting area (x -2.8) → operatory (x 2.5), chevrons point +x
+  runner(.85,2.1,2.43,Math.PI/2)}       // short turn up to the foot of the chair, chevrons point −z
 
  /* ---------- walls: sage wainscot, cream plaster, walnut cap ---------- */
  function wall(len,x,z,alongX){const w=alongX?len:.18,d=alongX?.18:len;
@@ -136,7 +146,7 @@ export async function mountClinic3D(stage,getPosition){
  function pot(x,y,z,r=.3,h=.38){lathe([[0,0],[r*.75,0],[r,h],[r*.9,h],[0,h]],x,y,z,M(C.terracotta,{r:.8}));
   const n=Math.round(7+r*12);for(let i=0;i<n;i++){const a=i/n*Math.PI*2+rnd(),t=.4+rnd()*.6;const leaf=new T.Mesh(new T.SphereGeometry(r*.75,10,8),M(rnd()<.5?C.leaf:C.leafDark,{r:.7}));leaf.scale.set(.45,1.25,.45);leaf.rotation.set(Math.cos(a)*.5*t,0,Math.sin(a)*.5*t);add(leaf,x+Math.cos(a)*r*.45*t,y+h+r*.9*t,z+Math.sin(a)*r*.45*t)}}
  pot(-5.75,-.05,3.4,.34,.42);
- pot(-1.55,-.05,3.75,.26,.34);
+ pot(-1.55,-.05,4.08,.26,.34);   // nudged forward to clear the carpet runner
  /* water cooler */
  box(.4,.95,.4,-5.95,.43,-.9,M(C.ivory,{r:.4}),.06);cyl(.15,.15,.42,-5.95,1.12,-.9,M(0x9fd6ea,{op:.6,r:.05}),24);
  /* wall art */
@@ -153,6 +163,7 @@ export async function mountClinic3D(stage,getPosition){
 
  /* ---------- operatory: dental chair (footprint 2.1, 0.8) ---------- */
  const shell=M(0xf4f5f2,{r:.35}),uph=M(C.mint,{r:.55});
+ const chairStart=scene.children.length;
  lathe([[0,0],[.62,0],[.62,.05],[.5,.1],[0,.1]],2.1,-.05,.75,shell);           // floor plate
  lathe([[0,0],[.22,0],[.2,.55],[.16,.6],[0,.6]],2.1,.05,.75,shell);              // pedestal
  box(1.0,.16,1.7,2.1,.7,.85,shell,.07);                                          // seat shell
@@ -167,6 +178,10 @@ export async function mountClinic3D(stage,getPosition){
  for(const dz of [-.3,.25])add(new T.Mesh(new T.BoxGeometry(.9,.012,.02),seam),2.1,.946,.75+dz);
  box(.82,.15,.62,2.1,.6,2.15,shell,.06);box(.78,.12,.58,2.1,.72,2.15,uph,.07);     // leg rest
  for(const x of [1.5,2.7])box(.12,.1,.9,x,1.05,.55,M(0xd7dcda,{r:.4}),.05);       // armrests
+ /* the chair was built oversized next to the human models: shrink it to 72 % around its base */
+ const CHAIR_PIVOT=new T.Vector3(2.1,-.05,.75),CHAIR_S=.72;
+ {const g=new T.Group();g.position.copy(CHAIR_PIVOT);g.scale.setScalar(CHAIR_S);
+  for(const o of scene.children.slice(chairStart)){scene.remove(o);o.position.sub(CHAIR_PIVOT);g.add(o)}scene.add(g)}
  /* delivery unit and handpieces */
  cyl(.05,.05,.95,3.15,.45,-.2,steel,16);box(.62,.1,.4,3.15,1.0,-.2,shell,.05);
  for(let i=0;i<3;i++){const hp=cyl(.022,.03,.36,2.95+i*.18,1.2,-.2,M(i===1?0x87b7c9:0xdfe5e7,{r:.3,m:.4}),14);hp.rotation.z=.25}
@@ -179,16 +194,16 @@ export async function mountClinic3D(stage,getPosition){
  /* operatory light on a floor pole (pole footprint .1,-2.7) */
  cyl(.07,.09,2.35,.1,1.12,-2.7,M(0xf1f2ef,{r:.35}),20);lathe([[0,0],[.3,0],[.26,.06],[0,.06]],.1,-.05,-2.7,shell);
  /* one continuous arm from the pole top to a hanging lamp head above the headrest */
- {const ax=.1,az=-2.7,bx=2.1,bz=-1.3,dx=bx-ax,dz=bz-az,len=Math.hypot(dx,dz);
+ {const ax=.1,az=-2.7,bx=2.1,bz=-.75,dx=bx-ax,dz=bz-az,len=Math.hypot(dx,dz);
   sph(.1,ax,2.3,az,M(0xe9ebe7,{r:.3}));
   const arm=box(len,.09,.09,(ax+bx)/2,2.3,(az+bz)/2,M(0xf1f2ef,{r:.35}),.04);arm.rotation.y=-Math.atan2(dz,dx);
   sph(.08,bx,2.3,bz,M(0xe9ebe7,{r:.3}));cyl(.035,.035,.22,bx,2.18,bz,M(0xf1f2ef,{r:.35}),12)}
- const lampHead=box(.7,.14,.34,2.1,2.02,-1.3,M(0xf4f5f3,{r:.3}),.07);
- box(.06,.06,.3,1.7,2.02,-1.3,M(C.dark,{r:.5}),.02);box(.06,.06,.3,2.5,2.02,-1.3,M(C.dark,{r:.5}),.02);
- const lampFace=new T.Mesh(new T.PlaneGeometry(.58,.24),M(0xfff6dd,{e:2.2,ec:0xfff0c8}));lampFace.rotation.x=Math.PI/2;lampFace.position.set(2.1,1.945,-1.3);scene.add(lampFace);
+ const lampHead=box(.7,.14,.34,2.1,2.02,-.75,M(0xf4f5f3,{r:.3}),.07);
+ box(.06,.06,.3,1.7,2.02,-.75,M(C.dark,{r:.5}),.02);box(.06,.06,.3,2.5,2.02,-.75,M(C.dark,{r:.5}),.02);
+ const lampFace=new T.Mesh(new T.PlaneGeometry(.58,.24),M(0xfff6dd,{e:2.2,ec:0xfff0c8}));lampFace.rotation.x=Math.PI/2;lampFace.position.set(2.1,1.945,-.75);scene.add(lampFace);
  /* soft mat under the chair */
  const mat=new T.Mesh(new T.CylinderGeometry(1.5,1.5,.015,48),M(0xa9c4bd,{r:.9}));add(mat,2.1,-.04,.6);mat.castShadow=false;
- const chairLight=new T.SpotLight(0xfff0d0,5,5,.5,.7,1.4);chairLight.position.set(2.1,1.95,-1.3);chairLight.target.position.set(2.1,.9,-.3);scene.add(chairLight,chairLight.target);
+ const chairLight=new T.SpotLight(0xfff0d0,5,5,.5,.7,1.4);chairLight.position.set(2.1,1.95,-.75);chairLight.target.position.set(2.1,.7,.1);scene.add(chairLight,chairLight.target);
  /* instrument trolley (footprint .05,1.7) */
  box(1.3,.06,.75,.05,1.0,1.7,M(0xf1f2ef,{r:.3}),.03);box(1.2,.05,.65,.05,.45,1.7,M(0xf1f2ef,{r:.3}),.03);
  for(const x of [-.53,.63])for(const z of [1.4,2.0]){cyl(.022,.022,.98,x,.5,z,steel,10);sph(.045,x,.0,z,M(C.dark))}
@@ -287,11 +302,11 @@ export async function mountClinic3D(stage,getPosition){
   loadHuman(loader,doctor,1.76,true,a=>doctorAnimator=a);
  }).catch(()=>{});
  const seatedPosition=new T.Vector3(-3.45,0,.65);
- const treatmentPosition=new T.Vector3(2.1,.78,.55);
- patient.position.copy(seatedPosition);
- patient.rotation.y=Math.PI;
+ /* the rig's hip bone sits .95 above its origin, so this puts the hips on the 72 % chair's cushion (top ≈ .67) against the backrest */
+ const treatmentPosition=new T.Vector3(2.1,-.2,.42);
+ patient.position.copy(seatedPosition); patient.rotation.y=Math.PI;
  let patientJourney=null;
- const journeyPoints=[new T.Vector3(-3.45,0,2.95),new T.Vector3(-2.15,0,.65),new T.Vector3(-2.15,0,3.5),new T.Vector3(.85,0,3.5),new T.Vector3(3.65,0,3.5),new T.Vector3(3.65,0,.35),new T.Vector3(3.15,0,-.45),treatmentPosition];
+ const journeyPoints=[new T.Vector3(-3.45,0,2.95),new T.Vector3(-2.15,0,.65),new T.Vector3(-2.15,0,3.5),new T.Vector3(.85,0,3.5),new T.Vector3(3.65,0,3.5),new T.Vector3(3.65,0,.35),new T.Vector3(3.15,0,-.45),new T.Vector3(treatmentPosition.x,0,treatmentPosition.z)];   // walks on the floor; settles onto the seat when the walk ends
  /* phones: the camera keeps the approved angle but moves closer and follows the doctor (desktop is unchanged) */
  const isMobile=()=>stage.clientWidth<760;
  const CAM_OFF=new T.Vector3(13,17,19),camTarget=new T.Vector3(),snapR=new T.Vector3(),snapU=new T.Vector3(),snapF=new T.Vector3(),snapP=new T.Vector3();let camInit=false;
@@ -319,7 +334,7 @@ export async function mountClinic3D(stage,getPosition){
  /* screen-edge pointer when the patient is outside the (mobile follow) view */
  const pointer=document.createElement("div");pointer.className="walk-pointer";pointer.innerHTML='<span class="walk-pointer-arrow">➤</span>';stage.appendChild(pointer);
  const pointerArrow=pointer.firstChild;
- function nearPatient(p){return s.patientSeated?Math.hypot(p.x-70,p.y-54)<19:Math.hypot(p.x-22,p.y-58)<18}
+ function nearPatient(p){return s.patientSeated?Math.hypot(p.x-70,p.y-54)<26:Math.hypot(p.x-22,p.y-58)<18}
  /* every solid object casts and receives soft shadows; flat decals, glass and the ring do not */
  scene.traverse(o=>{if(o.isMesh&&o!==ring&&o!==shadowCatcher&&!o.material.isMeshBasicMaterial&&!o.material.transparent&&!o.geometry.isPlaneGeometry&&!o.geometry.isCircleGeometry){o.castShadow=true;o.receiveShadow=true}else if(o.isMesh&&o!==shadowCatcher){o.castShadow=false}});
 
