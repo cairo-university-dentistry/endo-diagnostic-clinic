@@ -88,12 +88,11 @@ export async function mountClinic3D(stage,getPosition){
  /* carpet runner from the waiting area to the foot of the dental chair, with woven chevrons pointing the way */
  {const runnerTex=len=>{const t=canvasTex(512,128,(g,w,h)=>{g.fillStyle="#4f8d82";g.fillRect(0,0,w,h);
     for(let i=0;i<2600;i++){g.fillStyle=`rgba(${rnd()<.5?0:255},${rnd()<.5?40:255},40,${.03+rnd()*.04})`;g.fillRect(rnd()*w,rnd()*h,2,1)}
-    g.fillStyle="#e3c58e";g.fillRect(0,8,w,5);g.fillRect(0,h-13,w,5);g.fillStyle="#2f5f57";g.fillRect(0,0,w,6);g.fillRect(0,h-6,w,6);
-    g.strokeStyle="rgba(240,226,190,.55)";g.lineWidth=7;g.lineJoin="round";
-    for(const x of [96,352]){g.beginPath();g.moveTo(x-26,h/2-30);g.lineTo(x+14,h/2);g.lineTo(x-26,h/2+30);g.stroke()}});t.repeat.set(len/2,1);return t};
+    g.fillStyle="#e3c58e";g.fillRect(0,8,w,5);g.fillRect(0,h-13,w,5);g.fillStyle="#2f5f57";g.fillRect(0,0,w,6);g.fillRect(0,h-6,w,6)});t.repeat.set(len/2,1);return t};
   const runner=(len,x,z,rotY)=>{const m=new T.Mesh(new T.BoxGeometry(len,.018,.8),M(0xffffff,{r:.95,map:runnerTex(len)}));m.position.set(x,-.032,z);m.rotation.y=rotY;m.receiveShadow=true;scene.add(m);return m};
-  runner(5.3,-.15,3.25,0);              // along the front: waiting area (x -2.8) → operatory (x 2.5), chevrons point +x
-  runner(.85,2.1,2.43,Math.PI/2)}       // short turn up to the foot of the chair, chevrons point −z
+  /* one straight runner: from the waiting area (clear of the round rug) to the foot of the chair, chevrons point toward the chair */
+  const a=new T.Vector2(-2.55,2.5),b=new T.Vector2(2.55,2.5),len=a.distanceTo(b);   // straight, parallel to the walls, passing just in front of the chair's foot
+  runner(len,(a.x+b.x)/2,(a.y+b.y)/2,-Math.atan2(b.y-a.y,b.x-a.x))}
 
  /* ---------- walls: sage wainscot, cream plaster, walnut cap ---------- */
  function wall(len,x,z,alongX){const w=alongX?len:.18,d=alongX?.18:len;
@@ -249,6 +248,7 @@ export async function mountClinic3D(stage,getPosition){
   g.position.set(px,0,pz);scene.add(g);return g;
  }
  const doctor=character(C.teal,-3.4,2.4);
+ {const p0=getPosition();if(p0)doctor.position.set((p0.x/100-.5)*12.2,0,(p0.y/100-.5)*8.2)}   // appear at the spawn spot instead of gliding in from the waiting area
  /* Doctor in a white coat over teal scrubs, with arms and a stethoscope; same footprint as before. */
  (function dressDoctor(g){
   const coat=M(0xf6f7f4,{r:.7});
