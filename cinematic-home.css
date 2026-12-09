@@ -137,3 +137,6 @@
 .cinema-start>span:nth-child(2),.cinema-explore>span:nth-child(2){min-width:0}
 }@media(min-width:1001px){.cinema-sub-long{display:none}}
 @media(min-width:1001px) and (max-width:1200px){.cinema-start,.cinema-explore{padding:12px 12px;gap:10px}.cinema-start-icon,.cinema-explore-icon{width:32px;height:32px;font-size:14px}.cinema-start strong,.cinema-explore strong{font-size:14px}}
+/* HOME v4 poster: show the first frame at once, no empty frame */
+.cinema-visual.has-video .cinema-video{opacity:1}
+.cinema-visual.has-video .cinema-visual-top,.cinema-visual.has-video .cinema-visual-bottom,.cinema-visual.has-video:after{display:none}

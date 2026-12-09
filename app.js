@@ -14,7 +14,7 @@ const K="endoV02";let s=JSON.parse(localStorage.getItem(K)||'null')||{page:"land
    </div>
    <div class="cinema-footnote"><span>01 / PATIENT HISTORY</span><i></i><span>02 / CLINICAL EXAM</span><i></i><span>03 / DIAGNOSIS</span></div>
   </section>
-  <div class="cinema-visual has-video" aria-label="How to play video"><div class="cinema-video-box"><video class="cinema-video" src="./intro-video.mp4" autoplay muted playsinline preload="auto" onloadeddata="this.closest('.cinema-visual').classList.add('video-ready')" onended="this.closest('.cinema-visual').classList.add('video-ended')"></video><div class="cinema-video-empty"><b>▶</b><strong>How to play</strong><small>TUTORIAL VIDEO · COMING SOON</small></div><button class="cinema-sound" onclick="introSound(this)">🔇 Tap for sound</button><button class="cinema-replay" onclick="introReplay(this)">↻ Watch again</button></div>
+  <div class="cinema-visual has-video" aria-label="How to play video"><div class="cinema-video-box"><video class="cinema-video" src="./intro-video.mp4" poster="./intro-poster.jpg" autoplay muted playsinline preload="auto" onloadeddata="this.closest('.cinema-visual').classList.add('video-ready')" onended="this.closest('.cinema-visual').classList.add('video-ended')"></video><button class="cinema-sound" onclick="introSound(this)">🔇 Tap for sound</button><button class="cinema-replay" onclick="introReplay(this)">↻ Watch again</button></div>
    <img src="./endo-aaa-operatory.webp" alt="" hidden onload="this.parentElement.classList.add('aaa-ready')" onerror="this.remove()"><div class="cinema-scene">
     <div class="cinema-back-wall"></div>
     <div class="cinema-side-wall"></div>
