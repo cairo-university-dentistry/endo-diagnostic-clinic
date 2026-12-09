@@ -70,3 +70,10 @@
  .walk-action{left:14px!important;right:162px!important;bottom:36px!important;transform:none!important;min-height:62px;padding:0 16px!important;font-size:1rem!important;font-weight:700;border-radius:18px!important;animation:walkTalkIn .28s ease-out,walkTalkPulse 1.6s ease-in-out .3s infinite}
  .walk-joystick{left:auto!important;right:16px!important;bottom:18px!important}
 }
+
+/* v1.1 desktop: clinic fills the screen like the phone — no scrolling (title/lead hidden, camera untouched) */
+@media(min-width:761px){
+ .screen:has(.walk-stage)>.eye,.screen:has(.walk-stage)>h1,.screen:has(.walk-stage)>.lead{display:none!important}
+ .screen:has(.walk-stage){padding:10px 12px 12px!important}
+ .walk-stage{height:calc(100svh - var(--endo-hdr,72px) - 22px)!important;min-height:420px!important;max-height:none!important;margin:0!important}
+}
